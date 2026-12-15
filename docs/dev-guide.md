@@ -50,7 +50,7 @@ For any RTL, host or SW change:
 3. ./check.sh fix && ./check.sh                 # format + warnings + build
 4. tb/run_unit_tests.sh                         # Level 1-2
 5. ./run_tests.py --sim                         # Level 3: co-sim, builds everything
-6. RISCV_SIM_MHZ=250 ./run_tests.py --sim --skip-build --jobs 8   # second timing regime
+6. RISCV_SIM_MHZ=500 ./run_tests.py --sim --skip-build --jobs 8   # second timing regime
 7. Build the bitstream, program it, run ./run_tests.py on hardware
 8. Update docs/ and CHANGELOG.md
 9. Commit (the pre-commit hook runs ./check.sh format)
@@ -166,7 +166,10 @@ Take the PLIC stub as the example.
 
 - [ ] **New bitstream needed.** The checked-in 0x05 SOF predates the PLIC
       stub and the trap/store fixes in this branch.
-- [ ] **Multiplier timing** at 250 MHz (pipeline stage).
+- [ ] **Timing closure** at 500 MHz: 0x06 reaches 392 MHz (WNS -0.55 ns). Failing
+      paths: multiplier, divider, IMEM→regfile, reset/CPU-logger fan-out,
+      bus64to32 read path. Options: CPU on a divided clock (needs CDC) or
+      pipelining those paths.
 - [ ] **riscv-arch-test** integration. `riscv-arch-test/` is checked out
       but not wired up. Co-sim is the natural harness: load the ELF, run
       to EBREAK, dump the signature region over the BAR.

@@ -44,8 +44,8 @@
 #define EBREAK_INSTR 0x00100073
 #define NOP_INSTR 0x00000013
 
-// Clock frequency (250 MHz = 4ns per cycle)
-#define CLOCK_PERIOD_NS 4
+// Clock frequency (500 MHz pld_clkout = 2 ns per cycle)
+#define CLOCK_PERIOD_NS 2
 #define CYCLES_TO_NS(c) ((c) * CLOCK_PERIOD_NS)
 
 // ----------------------------------------------------------------------------

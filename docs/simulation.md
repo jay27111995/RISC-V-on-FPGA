@@ -39,7 +39,7 @@ flowchart LR
 ### Quick Start
 
 ```bash
-./run_tests.py --sim                 # build everything, run all 25 tests
+./run_tests.py --sim                 # build everything, run all 26 tests
 ./run_tests.py --sim --skip-build -j 8   # parallel, ~10 s
 ./run_tests.py --sim -t plic_test -v # one test, show output
 ./run_tests.py --sim --host          # only the self-checking host programs
@@ -79,7 +79,7 @@ Host-side environment:
 | Variable            | Default | Meaning                                                  |
 |---------------------|---------|----------------------------------------------------------|
 | `RISCV_SIM_SOCK`    | `/tmp/riscv_sim.sock` | Socket to connect to (`sim:<path>` also works) |
-| `RISCV_SIM_MHZ`     | 250 (`run_tests.py` sets 5) | Simulated cycles per host µs of `usleep`   |
+| `RISCV_SIM_MHZ`     | 500 (`run_tests.py` sets 5) | Simulated cycles per host µs of `usleep`   |
 | `RISCV_SIM_TIMEOUT` | 120     | Wall-clock seconds per test in `run_tests.py`            |
 | `SIM_SERVER`        | `tb/sim_server` | Alternative server binary (A/B testing RTL revisions) |
 
@@ -97,13 +97,13 @@ UART polling rate relative to the CPU is set by `RISCV_SIM_MHZ`:
 - **Low values (5)** make the host poll very often relative to the CPU. That
   is fast to simulate and is a stress test for host/CPU DMEM races. This is
   the setting that exposed the dropped-store bug, see the CHANGELOG.
-- **250** matches hardware wall-clock behaviour.
+- **500** matches hardware wall-clock behaviour (500 MHz clock).
 
 Run both before calling a change done:
 
 ```bash
 RISCV_SIM_MHZ=5   ./run_tests.py --sim --skip-build --jobs 8
-RISCV_SIM_MHZ=250 ./run_tests.py --sim --skip-build --jobs 8
+RISCV_SIM_MHZ=500 ./run_tests.py --sim --skip-build --jobs 8
 ```
 
 ### Protocol (`host/include/sim_protocol.h`)
@@ -127,7 +127,7 @@ would show up as a PCIe completion timeout.
 
 | Group     | Tests                                                               |
 |-----------|---------------------------------------------------------------------|
-| M-mode    | ecall_test, timer_int_test, wfi_test, fence_test, trap_drain_test   |
+| M-mode    | ecall_test, timer_int_test, wfi_test, fence_test, trap_drain_test, irq_branch_test |
 | CSR       | csr_test, csr_test2, csr_hazard_test                                |
 | Atomic    | atomic_test                                                         |
 | General   | hello_sum, sum, sum2, factorial, sort_test, string_test, linkedlist_test, tree_test, uart_test, hello_short |
@@ -208,4 +208,4 @@ CPU load or store?".
 | `sim: cannot connect`                          | Server not running / wrong `RISCV_SIM_SOCK`    |
 | Test hangs until `RISCV_SIM_TIMEOUT`           | Program waiting for input (add to `SW_SPEC`) or CPU stuck. Check PC with `-v`. |
 | Garbled or missing UART characters             | Host/CPU sharing a 64-bit word, or a lost store |
-| Passes at `RISCV_SIM_MHZ=250`, fails at 5      | A host/CPU DMEM race                           |
+| Passes at `RISCV_SIM_MHZ=500`, fails at 5      | A host/CPU DMEM race                           |

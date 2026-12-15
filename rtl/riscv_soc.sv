@@ -376,8 +376,13 @@ module riscv_soc (
     logic [31:0] if_pc;
     logic [31:0] if_instr;
 
-    // Determine which PC to save for interrupt (use ID stage PC as the "next" instruction)
-    assign interrupt_pc = id_pc;
+    // PC to save in mepc when taking an interrupt: the oldest instruction that
+    // has not executed yet. Interrupts are only taken with EX1/EX2/MEM empty
+    // (trap_drain_stall), so that is the instruction in ID - unless ID holds a
+    // bubble, which is the normal case right after a taken branch flushed the
+    // pipeline. Then id_pc is the flushed wrong-path instruction and the next
+    // instruction is the one being fetched (the branch target).
+    assign interrupt_pc = id_valid ? id_pc : if_pc;
 
     // ECALL trap detection - triggers when ECALL is in ID and older
     // instructions have drained (see trap_drain_stall)

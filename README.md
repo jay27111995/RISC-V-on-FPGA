@@ -7,10 +7,11 @@ host tools also run against a Verilator co-simulation of the RTL.
 ## Features
 
 - **RV32IMA + Zicsr**, M-mode: ECALL/EBREAK/MRET/WFI/FENCE, timer interrupts, precise traps
-- **6-stage pipeline** (IF → ID → EX1 → EX2 → MEM → WB) at 250 MHz
+- **6-stage pipeline** (IF → ID → EX1 → EX2 → MEM → WB) at 500 MHz
 - **128 KB IMEM / 32 KB DMEM**, loaded from the host with `elf_loader`
 - **Virtual UART** over DMEM ring buffers, with printf/scanf in a small header-only libc
-- **PLIC stub** at 0x0C000000 for Zephyr compatibility
+- **Zephyr 3.6** boots on the board (out-of-tree port, see docs/zephyr.md)
+- **PLIC stub** at 0x0C000000
 - **Two debug loggers**: host bus sniffer and CPU memory-access logger
 - **Co-simulation**: every host tool and SW test runs unchanged against the RTL (`sim` instead of a PCI address)
 
@@ -52,6 +53,7 @@ host/bin/uart_console sim 0
 | [Software](docs/software.md) | Toolchain, runtime model, libc, test programs |
 | [Simulation](docs/simulation.md) | Co-simulation, test runner, unit benches, debugging |
 | [FPGA Build](docs/fpga-build.md) | Building, programming, bring-up checklist |
+| [Zephyr](docs/zephyr.md) | Zephyr RTOS port: build, run, how it maps onto the hardware |
 | [Dev Guide](docs/dev-guide.md) | Development flow, rules, known issues |
 | [Changelog](CHANGELOG.md) | Changes and test status per revision |
 
@@ -94,7 +96,7 @@ host/bin/uart_console sim 0
 |---------|-------|
 | ISA | RV32IMA |
 | Pipeline | 6-stage |
-| Clock | 250 MHz |
+| Clock | 500 MHz (timing closes at ~392 MHz today, see TODO) |
 | IMEM / DMEM | 128 KB / 32 KB |
 | Target | Intel Agilex 7 (AGIB027R29A1E1VB) |
 | Interface | PCIe Gen4 x16 |
@@ -104,15 +106,16 @@ host/bin/uart_console sim 0
 | Suite | Result |
 |-------|--------|
 | Unit benches (`tb/run_unit_tests.sh`) | 13/13 PASS |
-| Co-simulation (`run_tests.py --sim`) | 25/25 PASS |
-| Hardware | Needs a new bitstream with this branch's RTL fixes (see CHANGELOG) |
+| Co-simulation (`run_tests.py --sim`) | 26/26 PASS |
+| Hardware (0x06) | 25/25 PASS, Zephyr boots (see CHANGELOG) |
 
 ## TODO
 
 - [ ] Build and validate a bitstream with the trap/store/PLIC fixes
 - [ ] Integrate the riscv-arch-test compliance suite (through co-sim)
-- [ ] Fix multiplier timing (add pipeline stage for 250 MHz closure)
-- [ ] Zephyr RTOS board support
+- [ ] Close timing at 500 MHz (Fmax 392 MHz in 0x06; multiplier, divider, IMEM→regfile, logger paths)
+- [x] Zephyr RTOS boots (hello world), see docs/zephyr.md
+- [ ] Zephyr: AMO instructions or IMEM data port for a stock rv32ima/XIP build
 
 ## License
 

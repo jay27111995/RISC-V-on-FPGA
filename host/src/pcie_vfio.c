@@ -107,7 +107,7 @@ int host_usleep(useconds_t us) {
     static double cycles_per_us = -1;
     if (cycles_per_us < 0) {
         const char *e = getenv("RISCV_SIM_MHZ");
-        cycles_per_us = e ? atof(e) : 250.0;
+        cycles_per_us = e ? atof(e) : 500.0;
     }
     uint64_t cycles = (uint64_t)(cycles_per_us * (double)us);
     if (cycles)

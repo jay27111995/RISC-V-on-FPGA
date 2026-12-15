@@ -139,7 +139,7 @@ Hazards and how they are handled:
 
 ## Clocking and Reset
 
-- Single clock domain: the PCIe subsystem's AXI clock at 250 MHz. The CPU
+- Single clock domain: the PCIe subsystem's `pld_clkout` at 500 MHz. The CPU
   runs on the same clock (`cpu_clk` on `axi_core_hw` is unused).
 - `rst` from the PCIe subsystem resets everything.
 - `CTRL.RESET` resets only the CPU pipeline, CSRs, timer and performance
@@ -150,7 +150,7 @@ Hazards and how they are handled:
 | Parameter        | Value                               |
 |------------------|-------------------------------------|
 | ISA              | RV32IMA + Zicsr, M-mode only        |
-| Clock            | 250 MHz                             |
+| Clock            | 500 MHz (constraint; Fmax 392 MHz)  |
 | IMEM / DMEM      | 128 KB / 32 KB (M20K)               |
 | Host interface   | PCIe Gen4 x16, BAR2, 64-bit MMIO    |
 | Target           | Agilex 7 AGIB027R29A1E1VB           |

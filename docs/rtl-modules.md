@@ -129,7 +129,7 @@ caches, and IMEM is only written by the host while the CPU is stopped.
 | divider    | 32 cycles | Restoring division. Div-by-zero and overflow follow the RISC-V spec. |
 
 The pipeline holds (`mul_stall`, `div_stall`) until `done`. The multiplier is
-the known critical path at 250 MHz (see README TODO).
+one of the failing paths at 500 MHz (see README TODO).
 
 ## dmem.sv - Data Memory
 

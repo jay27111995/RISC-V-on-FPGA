@@ -12,8 +12,12 @@ volatile uint32_t trap_count = 0;
 volatile uint32_t mem_before_ecall = 0;
 volatile uint32_t mem_before_mret = 0;
 
+#define HANDLER_CLOBBERS "a4", "a5", "s2", "memory"
+
 // Handler: bump trap_count, advance mepc, and do a store + ALU op immediately
 // before MRET. The store and the s-register update must survive the MRET flush.
+// To keep those right in front of MRET the handler does NOT preserve a4, a5
+// and s2, so every ECALL site must list them as clobbers (HANDLER_CLOBBERS).
 __attribute__((naked, aligned(4))) void trap_handler(void) {
     asm volatile("addi sp, sp, -16\n"
                  "sw t0, 0(sp)\n"
@@ -50,7 +54,9 @@ int main(void) {
                  "addi %1, %1, 22\n"
                  "addi %2, %2, 33\n"
                  "ecall\n"
-                 : "=&r"(a), "=&r"(b), "=&r"(c));
+                 : "=&r"(a), "=&r"(b), "=&r"(c)
+                 :
+                 : HANDLER_CLOBBERS);
     if (a == 11 && b == 22 && c == 33) {
         printf("1. PASS: ALU ops before ECALL retired\n");
     } else {
@@ -63,7 +69,7 @@ int main(void) {
     asm volatile("li t0, 0x77\n"
                  "sw t0, 0(%0)\n"
                  "ecall\n" ::"r"(addr)
-                 : "t0", "memory");
+                 : "t0", HANDLER_CLOBBERS);
     if (mem_before_ecall == 0x77) {
         printf("2. PASS: store before ECALL retired\n");
     } else {
@@ -78,7 +84,7 @@ int main(void) {
     asm volatile("li s2, 100\n"
                  "ecall\n"
                  "mv %0, s2\n"
-                 : "=r"(s2_val)::"s2", "a4", "a5", "memory");
+                 : "=r"(s2_val)::HANDLER_CLOBBERS);
     asm volatile("mv %0, sp" : "=r"(sp_after));
     if (s2_val == 101) {
         printf("3. PASS: ALU op before MRET retired\n");

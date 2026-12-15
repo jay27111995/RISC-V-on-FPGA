@@ -592,6 +592,32 @@ void riscv_print_instr(uint32_t addr, uint32_t instr) {
 // ELF Loading
 // ----------------------------------------------------------------------------
 
+// Write a host-side memory image to IMEM/DMEM with aligned 64-bit accesses.
+// [lo, hi) is a byte range inside the image; it is widened to 8-byte alignment.
+static void write_image(uint32_t bar_base, const uint32_t *img, uint32_t lo, uint32_t hi) {
+    lo &= ~7u;
+    hi = (hi + 7) & ~7u;
+    for (uint32_t off = lo; off < hi; off += 8) {
+        uint64_t v = ((uint64_t)img[off / 4 + 1] << 32) | img[off / 4];
+        write64(bar_base + off, v);
+    }
+}
+
+static int ranges_overlap(uint32_t a, uint32_t alen, uint32_t b, uint32_t blen) {
+    return a < b + blen && b < a + alen;
+}
+
+// Load an ELF into the SoC.
+//
+// Placement is by section flags, using only the address bits each memory
+// decodes (the CPU ignores the rest):
+//   executable sections     -> IMEM at addr & 0x1FFFF   (instruction fetch)
+//   other alloc'd sections  -> DMEM at addr & 0x7FFF    (loads/stores)
+// This covers both layouts in use:
+//   * sw/ programs: .text at 0x0, data at 0x1000_0400+
+//   * Zephyr (CONFIG_XIP=n): everything linked at 0x1000_xxxx
+// If the entry point is not 0 (where the CPU starts), a 2-instruction stub
+// "lui t0, %hi(entry); jalr zero, %lo(entry)(t0)" is written at IMEM 0.
 int load_elf_file(const char *filename) {
     FILE *f = fopen(filename, "rb");
     if (!f) {
@@ -599,103 +625,135 @@ int load_elf_file(const char *filename) {
         return -1;
     }
 
-    // Read ELF header
     Elf32_Ehdr ehdr;
     if (fread(&ehdr, sizeof(ehdr), 1, f) != 1) {
         fprintf(stderr, "Failed to read ELF header\n");
         fclose(f);
         return -1;
     }
-
-    // Verify ELF magic
     if (memcmp(ehdr.e_ident, ELFMAG, SELFMAG) != 0) {
         fprintf(stderr, "Not an ELF file\n");
         fclose(f);
         return -1;
     }
-
-    // Verify RISC-V
-    if (ehdr.e_machine != EM_RISCV) {
-        fprintf(stderr, "Not a RISC-V ELF (machine=%d)\n", ehdr.e_machine);
+    if (ehdr.e_ident[EI_CLASS] != ELFCLASS32 || ehdr.e_machine != EM_RISCV) {
+        fprintf(stderr, "Not a 32-bit RISC-V ELF (class=%d machine=%d)\n", ehdr.e_ident[EI_CLASS],
+                ehdr.e_machine);
         fclose(f);
         return -1;
     }
 
-    printf("ELF: %d-bit RISC-V, %d program headers, %d section headers\n",
-           ehdr.e_ident[EI_CLASS] == ELFCLASS32 ? 32 : 64, ehdr.e_phnum, ehdr.e_shnum);
+    printf("ELF: 32-bit RISC-V, %d program headers, %d section headers\n", ehdr.e_phnum,
+           ehdr.e_shnum);
     printf("Entry point: 0x%08X\n", ehdr.e_entry);
 
-    // Initialize memory
-    printf("Initializing memory...\n");
-    init_memory();
+    const uint32_t imem_bytes = IMEM_SIZE_WORDS * 4;
+    const uint32_t dmem_bytes = DMEM_SIZE_WORDS * 4;
+    uint32_t *imem = malloc(imem_bytes);
+    uint32_t *dmem = calloc(1, dmem_bytes);
+    Elf32_Shdr *shdrs = calloc(ehdr.e_shnum, sizeof(Elf32_Shdr));
+    char *strtab = NULL;
+    int ret = -1;
+    if (!imem || !dmem || !shdrs) {
+        fprintf(stderr, "Out of memory\n");
+        goto out;
+    }
+    for (uint32_t i = 0; i < IMEM_SIZE_WORDS; i++)
+        imem[i] = EBREAK_INSTR;
 
-    // Read section headers
-    Elf32_Shdr *shdrs = malloc(ehdr.e_shnum * sizeof(Elf32_Shdr));
     fseek(f, ehdr.e_shoff, SEEK_SET);
-    fread(shdrs, sizeof(Elf32_Shdr), ehdr.e_shnum, f);
-
-    // Read section name string table
+    if (fread(shdrs, sizeof(Elf32_Shdr), ehdr.e_shnum, f) != ehdr.e_shnum) {
+        fprintf(stderr, "Failed to read section headers\n");
+        goto out;
+    }
     Elf32_Shdr *shstrtab = &shdrs[ehdr.e_shstrndx];
-    char *strtab = malloc(shstrtab->sh_size);
+    strtab = calloc(1, shstrtab->sh_size + 1);
     fseek(f, shstrtab->sh_offset, SEEK_SET);
-    fread(strtab, 1, shstrtab->sh_size, f);
-
-    // Process each section
-    for (int i = 0; i < ehdr.e_shnum; i++) {
-        Elf32_Shdr *shdr = &shdrs[i];
-        const char *name = strtab + shdr->sh_name;
-
-        // Skip empty or non-loadable sections
-        if (shdr->sh_size == 0 || shdr->sh_type == SHT_NULL)
-            continue;
-        if (!(shdr->sh_flags & SHF_ALLOC))
-            continue;
-
-        printf("Section %-12s: addr=0x%08X size=0x%04X flags=0x%X", name, shdr->sh_addr,
-               shdr->sh_size, shdr->sh_flags);
-
-        // Read section data
-        uint8_t *data = malloc(shdr->sh_size);
-        if (shdr->sh_type != SHT_NOBITS) {
-            fseek(f, shdr->sh_offset, SEEK_SET);
-            fread(data, 1, shdr->sh_size, f);
-        } else {
-            memset(data, 0, shdr->sh_size);
-        }
-
-        // Determine where to load
-        if (shdr->sh_flags & SHF_EXECINSTR) {
-            // Executable -> IMEM
-            printf(" -> IMEM\n");
-            uint32_t *words = (uint32_t *)data;
-            int num_words = (shdr->sh_size + 3) / 4;
-            for (int w = 0; w < num_words; w += 2) {
-                uint32_t addr = shdr->sh_addr + w * 4;
-                uint32_t even = words[w];
-                uint32_t odd = (w + 1 < num_words) ? words[w + 1] : 0x00100073; // EBREAK
-                write64(BAR_IMEM + (addr / 4) * 4, ((uint64_t)odd << 32) | even);
-            }
-        } else {
-            // Data -> DMEM
-            printf(" -> DMEM\n");
-            uint32_t *words = (uint32_t *)data;
-            int num_words = (shdr->sh_size + 3) / 4;
-            for (int w = 0; w < num_words; w++) {
-                // VMA is 0x10000xxx, strip high bits to get DMEM offset
-                uint32_t dmem_addr = (shdr->sh_addr & 0xFFFF) + w * 4;
-                write_dmem(dmem_addr / 4, words[w]);
-            }
-        }
-
-        free(data);
+    if (!strtab || fread(strtab, 1, shstrtab->sh_size, f) != shstrtab->sh_size) {
+        fprintf(stderr, "Failed to read section names\n");
+        goto out;
     }
 
+    // Touched byte ranges, so only those are written over the BAR
+    uint32_t i_lo = imem_bytes, i_hi = 0, d_lo = dmem_bytes, d_hi = 0;
+
+    for (int i = 0; i < ehdr.e_shnum; i++) {
+        Elf32_Shdr *sh = &shdrs[i];
+        const char *name = strtab + sh->sh_name;
+        if (sh->sh_size == 0 || sh->sh_type == SHT_NULL || !(sh->sh_flags & SHF_ALLOC))
+            continue;
+
+        int exec = (sh->sh_flags & SHF_EXECINSTR) != 0;
+        uint32_t off = exec ? (sh->sh_addr & (imem_bytes - 1)) : (sh->sh_addr & (dmem_bytes - 1));
+        uint32_t limit = exec ? imem_bytes : dmem_bytes;
+        printf("Section %-14s: addr=0x%08X size=0x%05X -> %s+0x%05X\n", name, sh->sh_addr,
+               sh->sh_size, exec ? "IMEM" : "DMEM", off);
+        if ((off & 3) || off + sh->sh_size > limit) {
+            fprintf(stderr, "  ERROR: section does not fit %s (offset 0x%X, size 0x%X)\n",
+                    exec ? "IMEM" : "DMEM", off, sh->sh_size);
+            goto out;
+        }
+        if (!exec && (ranges_overlap(off, sh->sh_size, 0x100, 0x150) ||
+                      ranges_overlap(off, sh->sh_size, 0x1000, 0x10)))
+            fprintf(stderr,
+                    "  WARNING: %s overlaps the UART rings (0x100-0x24F) or timer "
+                    "(0x1000-0x100F)\n",
+                    name);
+
+        uint8_t *dst = (uint8_t *)(exec ? imem : dmem) + off;
+        if (sh->sh_type == SHT_NOBITS) {
+            memset(dst, 0, sh->sh_size);
+        } else {
+            fseek(f, sh->sh_offset, SEEK_SET);
+            if (fread(dst, 1, sh->sh_size, f) != sh->sh_size) {
+                fprintf(stderr, "  ERROR: short read\n");
+                goto out;
+            }
+        }
+        if (exec) {
+            i_lo = off < i_lo ? off : i_lo;
+            i_hi = off + sh->sh_size > i_hi ? off + sh->sh_size : i_hi;
+        } else {
+            d_lo = off < d_lo ? off : d_lo;
+            d_hi = off + sh->sh_size > d_hi ? off + sh->sh_size : d_hi;
+        }
+    }
+
+    // Boot stub: the CPU starts fetching at PC 0
+    if (ehdr.e_entry & (imem_bytes - 1)) {
+        if (i_lo < 8) {
+            fprintf(stderr,
+                    "ERROR: entry is 0x%08X but code occupies IMEM 0x0-0x7 (no room "
+                    "for a boot stub)\n",
+                    ehdr.e_entry);
+            goto out;
+        }
+        uint32_t hi20 = (ehdr.e_entry + 0x800) & 0xFFFFF000u;
+        uint32_t lo12 = ehdr.e_entry & 0xFFF;
+        imem[0] = hi20 | (5u << 7) | 0x37;          // lui  t0, %hi(entry)
+        imem[1] = (lo12 << 20) | (5u << 15) | 0x67; // jalr zero, %lo(entry)(t0)
+        i_lo = 0;
+        printf("Boot stub at IMEM 0: jump to 0x%08X\n", ehdr.e_entry);
+    }
+
+    printf("Initializing memory...\n");
+    init_memory(); // IMEM = EBREAK, DMEM = 0, loggers cleared
+    if (i_hi > i_lo)
+        write_image(BAR_IMEM, imem, i_lo, i_hi);
+    if (d_hi > d_lo)
+        write_image(BAR_DMEM, dmem, d_lo, d_hi);
+    printf("Wrote IMEM 0x%05X-0x%05X, DMEM 0x%05X-0x%05X\n", i_lo, i_hi, d_hi > d_lo ? d_lo : 0,
+           d_hi);
+    printf("ELF loaded successfully\n");
+    ret = 0;
+
+out:
     free(strtab);
     free(shdrs);
+    free(dmem);
+    free(imem);
     fclose(f);
-
-    printf("ELF loaded successfully\n");
-    return 0;
+    return ret;
 }
 
 // ----------------------------------------------------------------------------

@@ -33,7 +33,7 @@ uint32_t read32(uint32_t offset);
 // True when the backend is the co-simulation server
 int vfio_is_sim(void);
 
-// Simulated cycles per microsecond of host time (default 250 = real 250 MHz
+// Simulated cycles per microsecond of host time (default 500 = real 500 MHz
 // clock; override with RISCV_SIM_MHZ).
 // On hardware host_usleep() is plain usleep(). In co-simulation there is no
 // wall clock, so it advances the simulated clock instead and returns at once.

@@ -66,7 +66,9 @@ lspci -vvs ${PCIE_EP} | grep -E "Rev|LnkSta"
 cat build/output_files/pcie_ed.sta.summary
 ```
 
-- One clock domain: 250 MHz. The CPU runs on the PCIe subsystem's AXI clock.
+- One clock domain: `pld_clkout`, constrained at 500 MHz (2 ns). The CPU runs
+  on it directly. Build 0x06: Fmax 392 MHz, WNS -0.552 ns, 24k failing
+  endpoints - it still passes every test on the board, but has no margin.
 - Known critical path: the 32x32 multiplier (README TODO, "add pipeline
   stage"). Check the multiplier and the forwarding muxes into EX1/EX2 first.
 - Changes that add logic to the stall/hold network (`stall`, `mem_hold`,

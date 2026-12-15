@@ -1,6 +1,43 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0x07)
+
+### Zephyr
+- Zephyr 3.6 boots and runs on the board and in co-sim (`docs/zephyr.md`).
+  Port in `riscv-fpga-zephyr`: own SoC (rv32im + C atomics, no AMOs), XIP=n
+  layout, `neorv32-machine-timer`, UART tail offsets 0x48/0x148, 500 MHz.
+
+### RTL fixes
+- **Interrupt return after a taken branch.** Interrupts are taken with
+  EX1/EX2/MEM drained, which is usually right after a branch flush; ID then
+  holds a bubble and `mepc` got the flushed wrong-path PC, so MRET resumed
+  after the branch. `mepc` is now `id_valid ? id_pc : if_pc`.
+  Test: `irq_branch_test` (fails on 0x06, passes now).
+
+### Host / tests
+- `load_elf_file`: builds IMEM/DMEM images in host memory and writes them
+  aligned (sections on 4-mod-8 addresses used to be shifted by 4 bytes);
+  bounds checks; UART/timer overlap warning; boot stub at IMEM 0 when the
+  entry point is not 0.
+- `run_tests.py`: a non-zero `Results: N errors` fails the test even if the
+  word FAIL was lost in garbled output.
+- `trap_drain_test`: every ECALL declares the registers the handler
+  clobbers (failed with GCC, passed with clang by luck).
+
+### Clock
+- The CPU clock is `pld_clkout` at **500 MHz**, not 250 (constraint and
+  measured BAR latency). Docs, `CLOCK_PERIOD_NS` (now 2) and the co-sim
+  default `RISCV_SIM_MHZ` (now 500) corrected. 0x06 closes at 392 MHz.
+
+### Hardware results (0x06, ml-fpga2)
+| Suite | Result |
+|-------|--------|
+| `test_sniffer`, `test_logger`, `riscv_host` (22) | PASS |
+| `run_tests.py --sw` | 21/21 |
+| `run_tests.py --host` | 4/4 |
+| Zephyr `hello` | boots and ticks; first 16 chars lost (interrupt-return bug, fixed for 0x07) |
+
+## 0x06
 
 ### Co-simulation framework
 - `tb/sim_server`: Verilator model of `axi_core_hw` (the bitstream's user
@@ -62,7 +99,7 @@
 |-----------------------------------------|--------|
 | `tb/run_unit_tests.sh`                  | 13/13  |
 | `run_tests.py --sim` (`RISCV_SIM_MHZ=5`) | 25/25 |
-| `run_tests.py --sim` (`RISCV_SIM_MHZ=250`) | 25/25 |
+| `run_tests.py --sim` (`RISCV_SIM_MHZ=500`) | 25/25 |
 | Same suite on HEAD before these fixes (018feb8) | 18/25 |
 | Same suite on pre-PLIC RTL (dd6342e)    | 18/25  |
 

@@ -73,6 +73,7 @@ The ring pointer offsets are defined in **three** places, which must agree:
 | wfi_test             | M-mode    | WFI sleeps until a timer interrupt                     |
 | fence_test           | M-mode    | FENCE / FENCE.I are accepted                           |
 | trap_drain_test      | M-mode    | Instructions right before ECALL/MRET retire (precise traps) |
+| irq_branch_test      | M-mode    | Timer interrupts during tight branch loops return to the right PC |
 | csr_test, csr_test2  | CSR       | CSRRW/S/C and immediate forms                          |
 | csr_hazard_test      | CSR       | Back-to-back CSR read-after-write                      |
 | atomic_test          | A         | LR.W / SC.W semantics (12 cases)                       |

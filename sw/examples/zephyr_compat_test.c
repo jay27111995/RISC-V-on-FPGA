@@ -98,7 +98,7 @@ int main(void) {
     // Set mtimecmp to trigger soon
     uint32_t now = MTIME_LO;
     MTIMECMP_HI = 0;
-    MTIMECMP_LO = now + 10000;  // ~40us at 250MHz
+    MTIMECMP_LO = now + 10000;  // ~20us at 500MHz
     
     // Enable timer interrupt
     csr_set(mie, 0x80);      // MTIE

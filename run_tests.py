@@ -20,6 +20,7 @@ sees that marker.
 """
 
 import argparse
+import re
 import os
 import select
 import signal
@@ -42,7 +43,7 @@ N = '\033[0m'
 END_MARKER = "===END==="
 
 # SW tests (loaded with elf_loader, output read from the virtual UART)
-MMODE = ["ecall_test", "timer_int_test", "wfi_test", "fence_test", "trap_drain_test"]
+MMODE = ["ecall_test", "timer_int_test", "wfi_test", "fence_test", "trap_drain_test", "irq_branch_test"]
 CSR = ["csr_test", "csr_test2", "csr_hazard_test"]
 ATOMIC = ["atomic_test"]
 GENERAL = [
@@ -179,6 +180,11 @@ def run_sw_test(name, verbose, sim, tag):
 
     low = output.lower()
     failed = "fail" in low and "0 failed" not in low and "0 error" not in low
+    # A self-reported error count must be zero (also catches a report whose
+    # "FAIL" lines were lost in garbled output)
+    m = re.search(r"results:\s*(\d+)\s*error", low)
+    if m and int(m.group(1)) != 0:
+        failed = True
     missing = spec.get("expect") and spec["expect"] not in output
     if failed or missing or (sim and not saw_end):
         why = "" if failed else (f" (missing '{spec['expect']}')" if missing else " (no ===END=== marker)")
