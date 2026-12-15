@@ -10,3 +10,10 @@ output_files/
 
 # Host binaries
 host/bin/
+
+# Verilator / co-sim artifacts
+tb/obj_dir*/
+tb/obj_dir*.log
+tb/sim_server
+tb/sim_server_*
+__pycache__/

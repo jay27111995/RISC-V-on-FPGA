@@ -2,7 +2,7 @@
 
 ## Architecture
 
-6-stage pipelined RV32IM CPU with machine-mode support:
+6-stage pipelined RV32IMA CPU with machine-mode support:
 ```
 IF → ID → EX1 → EX2 → MEM → WB
 ```
@@ -22,6 +22,9 @@ IF → ID → EX1 → EX2 → MEM → WB
 | `bus_sniffer.sv` | Debug: bus transaction logger |
 | `bus64to32.sv` | AXI 64-bit to 32-bit adapter |
 | `axi_core_hw.sv` | PCIe AXI-Lite to SoC bridge |
+| `plic_stub.sv` | Stub PLIC at 0x0C000000 (Zephyr) |
+
+Full reference: [docs/rtl-modules.md](../docs/rtl-modules.md), [docs/architecture.md](../docs/architecture.md).
 
 ## Features
 
@@ -57,6 +60,7 @@ IF → ID → EX1 → EX2 → MEM → WB
 |--------|------|-------------|
 | 0x00000 | 256B | Control registers |
 | 0x20000 | 128KB | IMEM (instruction memory) |
+| 0x40000 | 4KB | Bus sniffer |
 | 0x50000 | 4KB | CPU Logger |
 | 0x80000 | 32KB | DMEM (data memory) |
 
@@ -74,6 +78,7 @@ IF → ID → EX1 → EX2 → MEM → WB
 Requires Intel Quartus Pro 25.1+ with Agilex 7 support.
 
 ```bash
-cd ~/rtl_compile/risc-v-on-fpga
-./build_fpga.sh
+./build_fpga.sh 0x06     # revision id
 ```
+
+See [docs/fpga-build.md](../docs/fpga-build.md).

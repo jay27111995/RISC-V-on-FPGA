@@ -29,13 +29,13 @@
 #include "verilated.h"
 
 // Log entry types
-#define TYPE_IFETCH  0
-#define TYPE_DLOAD   1
-#define TYPE_DSTORE  2
+#define TYPE_IFETCH 0
+#define TYPE_DLOAD 1
+#define TYPE_DSTORE 2
 
 class Testbench {
-public:
-    Vcpu_logger* dut;
+  public:
+    Vcpu_logger *dut;
     uint64_t cycle;
 
     Testbench() {
@@ -46,7 +46,7 @@ public:
         dut->rst_n = 0;
         dut->log_enable = 0;
         dut->log_clear = 0;
-        dut->log_imem = 0;  // DMEM-only by default
+        dut->log_imem = 0; // DMEM-only by default
         dut->imem_addr = 0;
         dut->imem_rdata = 0;
         dut->imem_valid = 0;
@@ -58,9 +58,11 @@ public:
         dut->log_idx = 0;
 
         // Reset sequence
-        for (int i = 0; i < 5; i++) tick();
+        for (int i = 0; i < 5; i++)
+            tick();
         dut->rst_n = 1;
-        for (int i = 0; i < 2; i++) tick();
+        for (int i = 0; i < 2; i++)
+            tick();
 
         // Enable logging
         dut->log_enable = 1;
@@ -136,9 +138,9 @@ public:
 
     void print_log_entry(int idx) {
         LogEntry e = get_log_entry(idx);
-        const char* type_names[] = {"IFETCH", "DLOAD ", "DSTORE", "???"};
-        printf("  [%2d] cycle=%lu %s addr=0x%05X data=0x%08X\n",
-               idx, e.timestamp, type_names[e.type], e.addr, e.data);
+        const char *type_names[] = {"IFETCH", "DLOAD ", "DSTORE", "???"};
+        printf("  [%2d] cycle=%lu %s addr=0x%05X data=0x%08X\n", idx, e.timestamp,
+               type_names[e.type], e.addr, e.data);
     }
 
     void clear_log() {
@@ -149,7 +151,7 @@ public:
     }
 };
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
 
     Testbench tb;
@@ -165,20 +167,20 @@ int main(int argc, char** argv) {
     printf("-----------------------------------\n");
 
     tb.clear_log();
-    tb.dut->log_imem = 0;  // DMEM only
+    tb.dut->log_imem = 0; // DMEM only
 
     // Instruction fetches - should NOT be logged
-    tb.imem_fetch(0x00000000, 0x00500093);  // ADDI x1, x0, 5
-    tb.imem_fetch(0x00000004, 0x00300113);  // ADDI x2, x0, 3
+    tb.imem_fetch(0x00000000, 0x00500093); // ADDI x1, x0, 5
+    tb.imem_fetch(0x00000004, 0x00300113); // ADDI x2, x0, 3
 
     // Data store - should be logged
-    tb.dmem_write(0x00000000, 8);           // Store 8 to DMEM[0]
+    tb.dmem_write(0x00000000, 8); // Store 8 to DMEM[0]
 
     // More instruction fetches - should NOT be logged
-    tb.imem_fetch(0x00000008, 0x002081B3);  // ADD x3, x1, x2
+    tb.imem_fetch(0x00000008, 0x002081B3); // ADD x3, x1, x2
 
     // Data load - should be logged
-    tb.dmem_read(0x00000000, 8);            // Load 8 from DMEM[0]
+    tb.dmem_read(0x00000000, 8); // Load 8 from DMEM[0]
 
     printf("Log count: %d (expected 2 - DMEM only)\n", tb.dut->log_count);
 
@@ -201,20 +203,20 @@ int main(int argc, char** argv) {
     printf("--------------------------------------\n");
 
     tb.clear_log();
-    tb.dut->log_imem = 1;  // Enable IMEM logging
+    tb.dut->log_imem = 1; // Enable IMEM logging
 
     // Instruction fetches - should be logged
-    tb.imem_fetch(0x00000000, 0x00500093);  // ADDI x1, x0, 5
-    tb.imem_fetch(0x00000004, 0x00300113);  // ADDI x2, x0, 3
+    tb.imem_fetch(0x00000000, 0x00500093); // ADDI x1, x0, 5
+    tb.imem_fetch(0x00000004, 0x00300113); // ADDI x2, x0, 3
 
     // Data store - should be logged
-    tb.dmem_write(0x00000000, 8);           // Store 8 to DMEM[0]
+    tb.dmem_write(0x00000000, 8); // Store 8 to DMEM[0]
 
     // Another instruction
-    tb.imem_fetch(0x00000008, 0x002081B3);  // ADD x3, x1, x2
+    tb.imem_fetch(0x00000008, 0x002081B3); // ADD x3, x1, x2
 
     // Data load - should be logged
-    tb.dmem_read(0x00000000, 8);            // Load 8 from DMEM[0]
+    tb.dmem_read(0x00000000, 8); // Load 8 from DMEM[0]
 
     printf("Log count: %d (expected 5)\n", tb.dut->log_count);
 
@@ -231,9 +233,9 @@ int main(int argc, char** argv) {
     }
 
     // Verify correct instruction data captured
-    Testbench::LogEntry e4 = tb.get_log_entry(4);  // Oldest IFETCH
-    Testbench::LogEntry e3 = tb.get_log_entry(3);  // Second IFETCH
-    Testbench::LogEntry e1 = tb.get_log_entry(1);  // Third IFETCH
+    Testbench::LogEntry e4 = tb.get_log_entry(4); // Oldest IFETCH
+    Testbench::LogEntry e3 = tb.get_log_entry(3); // Second IFETCH
+    Testbench::LogEntry e1 = tb.get_log_entry(1); // Third IFETCH
 
     if (e4.type != TYPE_IFETCH || e4.data != 0x00500093) {
         printf("ERROR: Entry 4 should be IFETCH with data 0x00500093, got type=%d data=0x%08X\n",
@@ -313,7 +315,7 @@ int main(int argc, char** argv) {
     tb.clear_log();
 
     // Write to a high address (use upper bits of 18-bit range)
-    uint32_t test_addr = 0x0003FFF0;  // Near top of 256KB range
+    uint32_t test_addr = 0x0003FFF0; // Near top of 256KB range
     tb.dmem_write(test_addr, 0xCAFEBABE);
 
     e = tb.get_log_entry(0);
@@ -399,7 +401,8 @@ int main(int argc, char** argv) {
         if (e.type == TYPE_DSTORE && e.data == 0xAAAAAAAA) {
             printf("PASS: Store takes priority over load\n");
         } else {
-            printf("ERROR: Expected DSTORE with 0xAAAAAAAA, got type=%d data=0x%08X\n", e.type, e.data);
+            printf("ERROR: Expected DSTORE with 0xAAAAAAAA, got type=%d data=0x%08X\n", e.type,
+                   e.data);
             errors++;
         }
     }
@@ -431,8 +434,7 @@ int main(int argc, char** argv) {
     e = tb.get_log_entry(255);
     printf("Entry idx=255: data=0x%08X (expected 4=0x004)\n", e.data);
 
-    if (tb.get_log_entry(0).data == 259 &&
-        tb.get_log_entry(3).data == 256 &&
+    if (tb.get_log_entry(0).data == 259 && tb.get_log_entry(3).data == 256 &&
         tb.get_log_entry(255).data == 4) {
         printf("PASS: Circular buffer working correctly\n");
     } else {
@@ -450,12 +452,12 @@ int main(int argc, char** argv) {
     tb.dut->log_imem = 1;
 
     // Simulate a typical CPU sequence
-    tb.imem_fetch(0x00, 0x00500093);  // ADDI x1, x0, 5
-    tb.imem_fetch(0x04, 0x00302023);  // SW x3, 0(x0)
-    tb.dmem_write(0x00, 5);           // Store from SW
-    tb.imem_fetch(0x08, 0x00002183);  // LW x3, 0(x0)
-    tb.dmem_read(0x00, 5);            // Load from LW
-    tb.imem_fetch(0x0C, 0x00100073);  // EBREAK
+    tb.imem_fetch(0x00, 0x00500093); // ADDI x1, x0, 5
+    tb.imem_fetch(0x04, 0x00302023); // SW x3, 0(x0)
+    tb.dmem_write(0x00, 5);          // Store from SW
+    tb.imem_fetch(0x08, 0x00002183); // LW x3, 0(x0)
+    tb.dmem_read(0x00, 5);           // Load from LW
+    tb.imem_fetch(0x0C, 0x00100073); // EBREAK
 
     printf("Log count: %d (expected 6: 4 IFETCH + 1 DSTORE + 1 DLOAD)\n", tb.dut->log_count);
 

@@ -1,0 +1,4 @@
+# verible-verilog-format flags for rtl/*.sv (used by ./check.sh format|fix)
+--indentation_spaces=4
+--column_limit=100
+--wrap_spaces=4

@@ -23,10 +23,10 @@
 #include "verilated.h"
 
 class Testbench {
-public:
-    Vbus_sniffer* dut;
+  public:
+    Vbus_sniffer *dut;
     uint64_t cycle;
-    uint32_t mem[256];  // Simulated downstream memory
+    uint32_t mem[256]; // Simulated downstream memory
 
     Testbench() {
         dut = new Vbus_sniffer;
@@ -43,12 +43,15 @@ public:
         dut->in_rdata = 0;
         dut->log_idx = 0;
 
-        for (int i = 0; i < 256; i++) mem[i] = 0;
+        for (int i = 0; i < 256; i++)
+            mem[i] = 0;
 
         // Reset sequence
-        for (int i = 0; i < 5; i++) tick();
+        for (int i = 0; i < 5; i++)
+            tick();
         dut->rst_n = 1;
-        for (int i = 0; i < 2; i++) tick();
+        for (int i = 0; i < 2; i++)
+            tick();
 
         // Enable logging
         dut->log_enable = 1;
@@ -83,7 +86,7 @@ public:
         dut->in_wen = 1;
         tick();
         dut->in_wen = 0;
-        tick();  // Pipeline flush
+        tick(); // Pipeline flush
     }
 
     uint32_t read(uint32_t addr) {
@@ -91,8 +94,8 @@ public:
         dut->in_ren = 1;
         tick();
         dut->in_ren = 0;
-        tick();  // Wait for data + pipeline
-        tick();  // Extra for pipeline
+        tick(); // Wait for data + pipeline
+        tick(); // Extra for pipeline
         return dut->out_rdata;
     }
 
@@ -115,7 +118,7 @@ public:
         uint32_t w3 = dut->log_entry[3];
 
         e.is_write = w0 & 1;
-        e.addr = ((w0 >> 1) & 0x7FFFF) << 1;  // Restore LSB
+        e.addr = ((w0 >> 1) & 0x7FFFF) << 1; // Restore LSB
         e.timestamp = ((uint64_t)w2 << 32) | w1;
         e.data = w3;
         return e;
@@ -123,8 +126,8 @@ public:
 
     void print_log_entry(int idx) {
         LogEntry e = get_log_entry(idx);
-        printf("  [%2d] cycle=%lu %s addr=0x%05X data=0x%08X\n",
-               idx, e.timestamp, e.is_write ? "WR" : "RD", e.addr, e.data);
+        printf("  [%2d] cycle=%lu %s addr=0x%05X data=0x%08X\n", idx, e.timestamp,
+               e.is_write ? "WR" : "RD", e.addr, e.data);
     }
 
     void clear_log() {
@@ -135,7 +138,7 @@ public:
     }
 };
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
 
     Testbench tb;
@@ -277,10 +280,9 @@ int main(int argc, char** argv) {
     tb.read(0x0200);
 
     // The read entry should have the data that was returned
-    Testbench::LogEntry e = tb.get_log_entry(0);  // Newest = the read
+    Testbench::LogEntry e = tb.get_log_entry(0); // Newest = the read
 
-    printf("Read transaction: addr=0x%05X data=0x%08X is_write=%d\n",
-           e.addr, e.data, e.is_write);
+    printf("Read transaction: addr=0x%05X data=0x%08X is_write=%d\n", e.addr, e.data, e.is_write);
 
     if (!e.is_write && e.data == 0xCAFEBABE) {
         printf("PASS: Read data captured correctly\n");
@@ -298,7 +300,7 @@ int main(int argc, char** argv) {
     tb.clear_log();
 
     // Test high address
-    uint32_t high_addr = 0x7FFF0;  // Near top of 19-bit range
+    uint32_t high_addr = 0x7FFF0; // Near top of 19-bit range
     tb.write(high_addr, 0x12345678);
 
     e = tb.get_log_entry(0);
@@ -354,9 +356,9 @@ int main(int argc, char** argv) {
     tb.write(0x0004, 0x22222222);
     tb.write(0x0008, 0x33333333);
 
-    Testbench::LogEntry e0 = tb.get_log_entry(0);  // Newest
+    Testbench::LogEntry e0 = tb.get_log_entry(0); // Newest
     Testbench::LogEntry e1 = tb.get_log_entry(1);
-    Testbench::LogEntry e2 = tb.get_log_entry(2);  // Oldest
+    Testbench::LogEntry e2 = tb.get_log_entry(2); // Oldest
 
     printf("Entry 0 (newest): timestamp=%lu\n", e0.timestamp);
     printf("Entry 1:          timestamp=%lu\n", e1.timestamp);

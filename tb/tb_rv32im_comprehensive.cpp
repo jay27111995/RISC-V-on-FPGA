@@ -20,15 +20,15 @@
 #include <cstring>
 
 // Memory map constants
-#define ADDR_CTRL     0x00000
-#define ADDR_STATUS   0x00008
-#define ADDR_PC       0x00010
-#define ADDR_IMEM     0x20000
-#define ADDR_DMEM     0x80000
+#define ADDR_CTRL 0x00000
+#define ADDR_STATUS 0x00008
+#define ADDR_PC 0x00010
+#define ADDR_IMEM 0x20000
+#define ADDR_DMEM 0x80000
 
 class SocTestbench {
-public:
-    Vriscv_soc* soc;
+  public:
+    Vriscv_soc *soc;
     uint32_t imem_offset;
     int tests_passed;
     int tests_failed;
@@ -49,9 +49,7 @@ public:
         tests_failed = 0;
     }
 
-    ~SocTestbench() {
-        delete soc;
-    }
+    ~SocTestbench() { delete soc; }
 
     void tick() {
         soc->clk = 0;
@@ -108,18 +106,14 @@ public:
         tick();
     }
 
-    uint32_t read_dmem(uint32_t offset) {
-        return bar_read(ADDR_DMEM + offset);
-    }
+    uint32_t read_dmem(uint32_t offset) { return bar_read(ADDR_DMEM + offset); }
 
-    void write_dmem(uint32_t offset, uint32_t value) {
-        bar_write(ADDR_DMEM + offset, value);
-    }
+    void write_dmem(uint32_t offset, uint32_t value) { bar_write(ADDR_DMEM + offset, value); }
 
     // =========================================================================
     // Instruction Encoders
     // =========================================================================
-    
+
     // R-type: funct7[31:25] | rs2[24:20] | rs1[19:15] | funct3[14:12] | rd[11:7] | opcode[6:0]
     uint32_t R_type(uint32_t funct7, int rs2, int rs1, uint32_t funct3, int rd, uint32_t opcode) {
         return (funct7 << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) | (rd << 7) | opcode;
@@ -134,7 +128,8 @@ public:
     uint32_t S_type(int32_t imm12, int rs2, int rs1, uint32_t funct3, uint32_t opcode) {
         uint32_t imm11_5 = (imm12 >> 5) & 0x7F;
         uint32_t imm4_0 = imm12 & 0x1F;
-        return (imm11_5 << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) | (imm4_0 << 7) | opcode;
+        return (imm11_5 << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) | (imm4_0 << 7) |
+               opcode;
     }
 
     // B-type: imm[12|10:5] | rs2 | rs1 | funct3 | imm[4:1|11] | opcode
@@ -143,8 +138,8 @@ public:
         uint32_t imm10_5 = (imm13 >> 5) & 0x3F;
         uint32_t imm4_1 = (imm13 >> 1) & 0xF;
         uint32_t imm11 = (imm13 >> 11) & 1;
-        return (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | 
-               (funct3 << 12) | (imm4_1 << 8) | (imm11 << 7) | opcode;
+        return (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) |
+               (imm4_1 << 8) | (imm11 << 7) | opcode;
     }
 
     // U-type: imm[31:12] | rd[11:7] | opcode[6:0]
@@ -158,7 +153,8 @@ public:
         uint32_t imm10_1 = (imm21 >> 1) & 0x3FF;
         uint32_t imm11 = (imm21 >> 11) & 1;
         uint32_t imm19_12 = (imm21 >> 12) & 0xFF;
-        return (imm20 << 31) | (imm10_1 << 21) | (imm11 << 20) | (imm19_12 << 12) | (rd << 7) | opcode;
+        return (imm20 << 31) | (imm10_1 << 21) | (imm11 << 20) | (imm19_12 << 12) | (rd << 7) |
+               opcode;
     }
 
     // Instruction helpers
@@ -166,24 +162,24 @@ public:
     uint32_t AUIPC(int rd, uint32_t imm20) { return U_type(imm20, rd, 0x17); }
     uint32_t JAL(int rd, int32_t imm) { return J_type(imm, rd, 0x6F); }
     uint32_t JALR(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 0, rd, 0x67); }
-    
+
     uint32_t BEQ(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 0, 0x63); }
     uint32_t BNE(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 1, 0x63); }
     uint32_t BLT(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 4, 0x63); }
     uint32_t BGE(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 5, 0x63); }
     uint32_t BLTU(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 6, 0x63); }
     uint32_t BGEU(int rs1, int rs2, int32_t imm) { return B_type(imm, rs2, rs1, 7, 0x63); }
-    
+
     uint32_t LB(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 0, rd, 0x03); }
     uint32_t LH(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 1, rd, 0x03); }
     uint32_t LW(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 2, rd, 0x03); }
     uint32_t LBU(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 4, rd, 0x03); }
     uint32_t LHU(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 5, rd, 0x03); }
-    
+
     uint32_t SB(int rs2, int rs1, int32_t imm) { return S_type(imm, rs2, rs1, 0, 0x23); }
     uint32_t SH(int rs2, int rs1, int32_t imm) { return S_type(imm, rs2, rs1, 1, 0x23); }
     uint32_t SW(int rs2, int rs1, int32_t imm) { return S_type(imm, rs2, rs1, 2, 0x23); }
-    
+
     uint32_t ADDI(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 0, rd, 0x13); }
     uint32_t SLTI(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 2, rd, 0x13); }
     uint32_t SLTIU(int rd, int rs1, int32_t imm) { return I_type(imm, rs1, 3, rd, 0x13); }
@@ -193,7 +189,7 @@ public:
     uint32_t SLLI(int rd, int rs1, int shamt) { return R_type(0x00, shamt, rs1, 1, rd, 0x13); }
     uint32_t SRLI(int rd, int rs1, int shamt) { return R_type(0x00, shamt, rs1, 5, rd, 0x13); }
     uint32_t SRAI(int rd, int rs1, int shamt) { return R_type(0x20, shamt, rs1, 5, rd, 0x13); }
-    
+
     uint32_t ADD(int rd, int rs1, int rs2) { return R_type(0x00, rs2, rs1, 0, rd, 0x33); }
     uint32_t SUB(int rd, int rs1, int rs2) { return R_type(0x20, rs2, rs1, 0, rd, 0x33); }
     uint32_t SLL(int rd, int rs1, int rs2) { return R_type(0x00, rs2, rs1, 1, rd, 0x33); }
@@ -204,7 +200,7 @@ public:
     uint32_t SRA(int rd, int rs1, int rs2) { return R_type(0x20, rs2, rs1, 5, rd, 0x33); }
     uint32_t OR(int rd, int rs1, int rs2) { return R_type(0x00, rs2, rs1, 6, rd, 0x33); }
     uint32_t AND(int rd, int rs1, int rs2) { return R_type(0x00, rs2, rs1, 7, rd, 0x33); }
-    
+
     // M extension
     uint32_t MUL(int rd, int rs1, int rs2) { return R_type(0x01, rs2, rs1, 0, rd, 0x33); }
     uint32_t MULH(int rd, int rs1, int rs2) { return R_type(0x01, rs2, rs1, 1, rd, 0x33); }
@@ -221,7 +217,7 @@ public:
     // =========================================================================
     // Test Helper
     // =========================================================================
-    void check(const char* test_name, uint32_t actual, uint32_t expected) {
+    void check(const char *test_name, uint32_t actual, uint32_t expected) {
         if (actual == expected) {
             tests_passed++;
         } else {
@@ -234,7 +230,7 @@ public:
     // Returns the value stored
     uint32_t run_test_program(int cycles = 100) {
         emit(EBREAK());
-        write_dmem(0x400, 0xDEAD1234);  // Initialize to sentinel
+        write_dmem(0x400, 0xDEAD1234); // Initialize to sentinel
         run(cycles);
         return read_dmem(0x400);
     }
@@ -244,22 +240,22 @@ public:
 // Test Functions
 // ============================================================================
 
-void test_lui(SocTestbench& tb) {
+void test_lui(SocTestbench &tb) {
     printf("Testing LUI...\n");
     tb.reset();
-    
+
     // LUI x1, 0x12345
     // SW x1, 0x400(x0)  -- but we need base address
     // Use: LUI x2, 0x10000; ADDI x2, x2, 0x400; SW x1, 0(x2)
-    tb.emit(tb.LUI(1, 0x12345));      // x1 = 0x12345000
-    tb.emit(tb.LUI(2, 0x10000));      // x2 = 0x10000000
-    tb.emit(tb.ADDI(2, 2, 0x400));    // x2 = 0x10000400
-    tb.emit(tb.SW(1, 2, 0));          // mem[x2] = x1
+    tb.emit(tb.LUI(1, 0x12345));   // x1 = 0x12345000
+    tb.emit(tb.LUI(2, 0x10000));   // x2 = 0x10000000
+    tb.emit(tb.ADDI(2, 2, 0x400)); // x2 = 0x10000400
+    tb.emit(tb.SW(1, 2, 0));       // mem[x2] = x1
     uint32_t result = tb.run_test_program();
     tb.check("LUI 0x12345", result, 0x12345000);
-    
+
     tb.reset();
-    tb.emit(tb.LUI(1, 0xFFFFF));      // x1 = 0xFFFFF000
+    tb.emit(tb.LUI(1, 0xFFFFF)); // x1 = 0xFFFFF000
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -267,12 +263,12 @@ void test_lui(SocTestbench& tb) {
     tb.check("LUI 0xFFFFF", result, 0xFFFFF000);
 }
 
-void test_auipc(SocTestbench& tb) {
+void test_auipc(SocTestbench &tb) {
     printf("Testing AUIPC...\n");
     tb.reset();
-    
+
     // AUIPC at address 0 with imm 1 should give 0x1000
-    tb.emit(tb.AUIPC(1, 1));           // x1 = PC + 0x1000 = 0 + 0x1000
+    tb.emit(tb.AUIPC(1, 1)); // x1 = PC + 0x1000 = 0 + 0x1000
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -280,14 +276,14 @@ void test_auipc(SocTestbench& tb) {
     tb.check("AUIPC imm=1 at PC=0", result, 0x1000);
 }
 
-void test_add_sub(SocTestbench& tb) {
+void test_add_sub(SocTestbench &tb) {
     printf("Testing ADD/SUB...\n");
     tb.reset();
-    
+
     // ADD: 5 + 7 = 12
-    tb.emit(tb.ADDI(3, 0, 5));         // x3 = 5
-    tb.emit(tb.ADDI(4, 0, 7));         // x4 = 7
-    tb.emit(tb.ADD(1, 3, 4));          // x1 = x3 + x4 = 12
+    tb.emit(tb.ADDI(3, 0, 5)); // x3 = 5
+    tb.emit(tb.ADDI(4, 0, 7)); // x4 = 7
+    tb.emit(tb.ADD(1, 3, 4));  // x1 = x3 + x4 = 12
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -319,7 +315,7 @@ void test_add_sub(SocTestbench& tb) {
     tb.reset();
     // ADD overflow: 0x7FFFFFFF + 1
     tb.emit(tb.LUI(3, 0x7FFFF));
-    tb.emit(tb.ADDI(3, 3, 0x7FF));    // x3 = 0x7FFFF7FF (close to max)
+    tb.emit(tb.ADDI(3, 3, 0x7FF)); // x3 = 0x7FFFF7FF (close to max)
     tb.emit(tb.ADDI(4, 0, 1));
     tb.emit(tb.ADD(1, 3, 4));
     tb.emit(tb.LUI(2, 0x10000));
@@ -329,15 +325,15 @@ void test_add_sub(SocTestbench& tb) {
     tb.check("ADD near overflow", result, 0x7FFFF800);
 }
 
-void test_logical(SocTestbench& tb) {
+void test_logical(SocTestbench &tb) {
     printf("Testing AND/OR/XOR...\n");
     tb.reset();
-    
+
     // AND: 0xFF00 & 0x0FF0 = 0x0F00
     tb.emit(tb.LUI(3, 0));
-    tb.emit(tb.ADDI(3, 0, 0x7F0));    // x3 = 0x7F0 (can't do 0xFF00 easily)
-    tb.emit(tb.ADDI(4, 0, 0x0FF));    // x4 = 0xFF
-    tb.emit(tb.AND(1, 3, 4));          // x1 = 0x7F0 & 0xFF = 0xF0
+    tb.emit(tb.ADDI(3, 0, 0x7F0)); // x3 = 0x7F0 (can't do 0xFF00 easily)
+    tb.emit(tb.ADDI(4, 0, 0x0FF)); // x4 = 0xFF
+    tb.emit(tb.AND(1, 3, 4));      // x1 = 0x7F0 & 0xFF = 0xF0
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -367,10 +363,10 @@ void test_logical(SocTestbench& tb) {
     tb.check("XOR 0xFF ^ 0xF0", result, 0x0F);
 }
 
-void test_shifts(SocTestbench& tb) {
+void test_shifts(SocTestbench &tb) {
     printf("Testing SLL/SRL/SRA...\n");
     tb.reset();
-    
+
     // SLL: 1 << 4 = 16
     tb.emit(tb.ADDI(3, 0, 1));
     tb.emit(tb.ADDI(4, 0, 4));
@@ -383,7 +379,7 @@ void test_shifts(SocTestbench& tb) {
 
     tb.reset();
     // SRL: 0x80000000 >> 4 = 0x08000000 (logical)
-    tb.emit(tb.LUI(3, 0x80000));       // x3 = 0x80000000
+    tb.emit(tb.LUI(3, 0x80000)); // x3 = 0x80000000
     tb.emit(tb.ADDI(4, 0, 4));
     tb.emit(tb.SRL(1, 3, 4));
     tb.emit(tb.LUI(2, 0x10000));
@@ -414,14 +410,14 @@ void test_shifts(SocTestbench& tb) {
     tb.check("SLLI 1<<31", result, 0x80000000);
 }
 
-void test_slt(SocTestbench& tb) {
+void test_slt(SocTestbench &tb) {
     printf("Testing SLT/SLTU...\n");
     tb.reset();
-    
+
     // SLT: -1 < 1 (signed) = 1
-    tb.emit(tb.ADDI(3, 0, -1));        // x3 = -1
-    tb.emit(tb.ADDI(4, 0, 1));         // x4 = 1
-    tb.emit(tb.SLT(1, 3, 4));          // x1 = (x3 < x4) = 1
+    tb.emit(tb.ADDI(3, 0, -1)); // x3 = -1
+    tb.emit(tb.ADDI(4, 0, 1));  // x4 = 1
+    tb.emit(tb.SLT(1, 3, 4));   // x1 = (x3 < x4) = 1
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -451,16 +447,16 @@ void test_slt(SocTestbench& tb) {
     tb.check("SLT 5 < 3", result, 0);
 }
 
-void test_branches(SocTestbench& tb) {
+void test_branches(SocTestbench &tb) {
     printf("Testing branches...\n");
-    
+
     // BEQ taken
     tb.reset();
     tb.emit(tb.ADDI(3, 0, 5));
     tb.emit(tb.ADDI(4, 0, 5));
-    tb.emit(tb.BEQ(3, 4, 8));          // if x3==x4, skip next instr
-    tb.emit(tb.ADDI(1, 0, 0));         // x1 = 0 (skipped)
-    tb.emit(tb.ADDI(1, 0, 1));         // x1 = 1 (executed)
+    tb.emit(tb.BEQ(3, 4, 8));  // if x3==x4, skip next instr
+    tb.emit(tb.ADDI(1, 0, 0)); // x1 = 0 (skipped)
+    tb.emit(tb.ADDI(1, 0, 1)); // x1 = 1 (executed)
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -472,8 +468,8 @@ void test_branches(SocTestbench& tb) {
     tb.emit(tb.ADDI(3, 0, 5));
     tb.emit(tb.ADDI(4, 0, 6));
     tb.emit(tb.BEQ(3, 4, 8));
-    tb.emit(tb.ADDI(1, 0, 0));         // x1 = 0 (executed)
-    tb.emit(tb.ADDI(1, 1, 1));         // x1 = 1 (executed, but started from 0)
+    tb.emit(tb.ADDI(1, 0, 0)); // x1 = 0 (executed)
+    tb.emit(tb.ADDI(1, 1, 1)); // x1 = 1 (executed, but started from 0)
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -495,9 +491,9 @@ void test_branches(SocTestbench& tb) {
 
     // BLT signed
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, -1));        // x3 = -1
-    tb.emit(tb.ADDI(4, 0, 1));         // x4 = 1
-    tb.emit(tb.BLT(3, 4, 8));          // -1 < 1, taken
+    tb.emit(tb.ADDI(3, 0, -1)); // x3 = -1
+    tb.emit(tb.ADDI(4, 0, 1));  // x4 = 1
+    tb.emit(tb.BLT(3, 4, 8));   // -1 < 1, taken
     tb.emit(tb.ADDI(1, 0, 0));
     tb.emit(tb.ADDI(1, 0, 1));
     tb.emit(tb.LUI(2, 0x10000));
@@ -508,10 +504,10 @@ void test_branches(SocTestbench& tb) {
 
     // BLTU unsigned (0xFFFFFFFF > 1)
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, -1));        // x3 = 0xFFFFFFFF
-    tb.emit(tb.ADDI(4, 0, 1));         // x4 = 1
-    tb.emit(tb.BLTU(3, 4, 8));         // 0xFFFFFFFF < 1? NO
-    tb.emit(tb.ADDI(1, 0, 0));         // executed
+    tb.emit(tb.ADDI(3, 0, -1)); // x3 = 0xFFFFFFFF
+    tb.emit(tb.ADDI(4, 0, 1));  // x4 = 1
+    tb.emit(tb.BLTU(3, 4, 8));  // 0xFFFFFFFF < 1? NO
+    tb.emit(tb.ADDI(1, 0, 0));  // executed
     tb.emit(tb.ADDI(1, 1, 1));
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
@@ -523,7 +519,7 @@ void test_branches(SocTestbench& tb) {
     tb.reset();
     tb.emit(tb.ADDI(3, 0, 5));
     tb.emit(tb.ADDI(4, 0, 5));
-    tb.emit(tb.BGE(3, 4, 8));          // 5 >= 5, taken
+    tb.emit(tb.BGE(3, 4, 8)); // 5 >= 5, taken
     tb.emit(tb.ADDI(1, 0, 0));
     tb.emit(tb.ADDI(1, 0, 1));
     tb.emit(tb.LUI(2, 0x10000));
@@ -533,17 +529,17 @@ void test_branches(SocTestbench& tb) {
     tb.check("BGE 5 >= 5 taken", result, 1);
 }
 
-void test_load_store(SocTestbench& tb) {
+void test_load_store(SocTestbench &tb) {
     printf("Testing load/store...\n");
-    
+
     // SW then LW
     tb.reset();
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.ADDI(3, 0, 0x123));
-    tb.emit(tb.SW(3, 2, 0));           // store 0x123
-    tb.emit(tb.LW(1, 2, 0));           // load it back
-    tb.emit(tb.SW(1, 2, 4));           // store to result location
+    tb.emit(tb.SW(3, 2, 0)); // store 0x123
+    tb.emit(tb.LW(1, 2, 0)); // load it back
+    tb.emit(tb.SW(1, 2, 4)); // store to result location
     tb.write_dmem(0x404, 0);
     uint32_t result = tb.run_test_program();
     result = tb.read_dmem(0x404);
@@ -553,14 +549,14 @@ void test_load_store(SocTestbench& tb) {
     tb.reset();
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
-    tb.emit(tb.ADDI(3, 0, 0x80));      // -128 as signed byte
-    tb.emit(tb.SB(3, 2, 0));           // store byte
-    tb.emit(tb.LB(1, 2, 0));           // load signed byte
+    tb.emit(tb.ADDI(3, 0, 0x80)); // -128 as signed byte
+    tb.emit(tb.SB(3, 2, 0));      // store byte
+    tb.emit(tb.LB(1, 2, 0));      // load signed byte
     tb.emit(tb.SW(1, 2, 4));
     tb.write_dmem(0x404, 0);
     tb.run_test_program();
     result = tb.read_dmem(0x404);
-    tb.check("SB/LB sign extend", result, 0xFFFFFF80);  // sign extended
+    tb.check("SB/LB sign extend", result, 0xFFFFFF80); // sign extended
 
     // LBU (unsigned)
     tb.reset();
@@ -568,7 +564,7 @@ void test_load_store(SocTestbench& tb) {
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.ADDI(3, 0, 0x80));
     tb.emit(tb.SB(3, 2, 0));
-    tb.emit(tb.LBU(1, 2, 0));          // load unsigned byte
+    tb.emit(tb.LBU(1, 2, 0)); // load unsigned byte
     tb.emit(tb.SW(1, 2, 4));
     tb.write_dmem(0x404, 0);
     tb.run_test_program();
@@ -579,10 +575,10 @@ void test_load_store(SocTestbench& tb) {
     tb.reset();
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
-    tb.emit(tb.LUI(3, 0xFFFF8));       // x3 upper bits
-    tb.emit(tb.ADDI(3, 3, 0x000));     // x3 = 0xFFFF8000
-    tb.emit(tb.SH(3, 2, 0));           // store halfword (0x8000)
-    tb.emit(tb.LH(1, 2, 0));           // load signed halfword
+    tb.emit(tb.LUI(3, 0xFFFF8));   // x3 upper bits
+    tb.emit(tb.ADDI(3, 3, 0x000)); // x3 = 0xFFFF8000
+    tb.emit(tb.SH(3, 2, 0));       // store halfword (0x8000)
+    tb.emit(tb.LH(1, 2, 0));       // load signed halfword
     tb.emit(tb.SW(1, 2, 4));
     tb.write_dmem(0x404, 0);
     tb.run_test_program();
@@ -590,14 +586,14 @@ void test_load_store(SocTestbench& tb) {
     tb.check("SH/LH sign extend", result, 0xFFFF8000);
 }
 
-void test_jal_jalr(SocTestbench& tb) {
+void test_jal_jalr(SocTestbench &tb) {
     printf("Testing JAL/JALR...\n");
-    
+
     // JAL
     tb.reset();
-    tb.emit(tb.JAL(1, 8));             // x1 = PC+4, jump +8
-    tb.emit(tb.ADDI(5, 0, 99));        // skipped
-    tb.emit(tb.ADDI(5, 0, 42));        // x5 = 42
+    tb.emit(tb.JAL(1, 8));      // x1 = PC+4, jump +8
+    tb.emit(tb.ADDI(5, 0, 99)); // skipped
+    tb.emit(tb.ADDI(5, 0, 42)); // x5 = 42
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(5, 2, 0));
@@ -606,11 +602,11 @@ void test_jal_jalr(SocTestbench& tb) {
 
     // JALR
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, 16));        // x3 = 16 (target address)
-    tb.emit(tb.JALR(1, 3, 0));         // jump to x3
-    tb.emit(tb.ADDI(5, 0, 99));        // skipped
-    tb.emit(tb.ADDI(5, 0, 99));        // skipped
-    tb.emit(tb.ADDI(5, 0, 42));        // x5 = 42 (at addr 16)
+    tb.emit(tb.ADDI(3, 0, 16)); // x3 = 16 (target address)
+    tb.emit(tb.JALR(1, 3, 0));  // jump to x3
+    tb.emit(tb.ADDI(5, 0, 99)); // skipped
+    tb.emit(tb.ADDI(5, 0, 99)); // skipped
+    tb.emit(tb.ADDI(5, 0, 42)); // x5 = 42 (at addr 16)
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(5, 2, 0));
@@ -618,9 +614,9 @@ void test_jal_jalr(SocTestbench& tb) {
     tb.check("JALR", result, 42);
 }
 
-void test_mul(SocTestbench& tb) {
+void test_mul(SocTestbench &tb) {
     printf("Testing MUL...\n");
-    
+
     // MUL: 7 * 6 = 42
     tb.reset();
     tb.emit(tb.ADDI(3, 0, 7));
@@ -645,20 +641,20 @@ void test_mul(SocTestbench& tb) {
 
     // MULH (signed high bits)
     tb.reset();
-    tb.emit(tb.LUI(3, 0x10000));       // x3 = 0x10000000
-    tb.emit(tb.ADDI(4, 0, 16));        // x4 = 16
-    tb.emit(tb.MULH(1, 3, 4));         // high bits of 0x10000000 * 16
+    tb.emit(tb.LUI(3, 0x10000)); // x3 = 0x10000000
+    tb.emit(tb.ADDI(4, 0, 16));  // x4 = 16
+    tb.emit(tb.MULH(1, 3, 4));   // high bits of 0x10000000 * 16
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
     result = tb.run_test_program(150);
-    tb.check("MULH", result, 1);       // 0x10000000 * 16 = 0x1_00000000, high = 1
+    tb.check("MULH", result, 1); // 0x10000000 * 16 = 0x1_00000000, high = 1
 
     // MULHU (unsigned high bits)
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, -1));        // x3 = 0xFFFFFFFF
-    tb.emit(tb.ADDI(4, 0, 2));         // x4 = 2
-    tb.emit(tb.MULHU(1, 3, 4));        // high bits of 0xFFFFFFFF * 2
+    tb.emit(tb.ADDI(3, 0, -1)); // x3 = 0xFFFFFFFF
+    tb.emit(tb.ADDI(4, 0, 2));  // x4 = 2
+    tb.emit(tb.MULHU(1, 3, 4)); // high bits of 0xFFFFFFFF * 2
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -666,9 +662,9 @@ void test_mul(SocTestbench& tb) {
     tb.check("MULHU 0xFFFFFFFF*2 high", result, 1);
 }
 
-void test_div(SocTestbench& tb) {
+void test_div(SocTestbench &tb) {
     printf("Testing DIV/REM...\n");
-    
+
     // DIV: 20 / 6 = 3
     tb.reset();
     tb.emit(tb.ADDI(3, 0, 20));
@@ -702,9 +698,9 @@ void test_div(SocTestbench& tb) {
     result = tb.run_test_program(200);
     tb.check("DIV -20/6", result, (uint32_t)-3);
 
-    // DIVU: 0xFFFFFFFF / 2 
+    // DIVU: 0xFFFFFFFF / 2
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, -1));        // 0xFFFFFFFF
+    tb.emit(tb.ADDI(3, 0, -1)); // 0xFFFFFFFF
     tb.emit(tb.ADDI(4, 0, 2));
     tb.emit(tb.DIVU(1, 3, 4));
     tb.emit(tb.LUI(2, 0x10000));
@@ -725,14 +721,14 @@ void test_div(SocTestbench& tb) {
     tb.check("DIV by zero", result, 0xFFFFFFFF);
 }
 
-void test_forwarding(SocTestbench& tb) {
+void test_forwarding(SocTestbench &tb) {
     printf("Testing forwarding...\n");
-    
+
     // RAW hazard: use result immediately
     tb.reset();
-    tb.emit(tb.ADDI(3, 0, 10));        // x3 = 10
-    tb.emit(tb.ADDI(4, 3, 5));         // x4 = x3 + 5 = 15 (RAW)
-    tb.emit(tb.ADDI(1, 4, 5));         // x1 = x4 + 5 = 20 (RAW)
+    tb.emit(tb.ADDI(3, 0, 10)); // x3 = 10
+    tb.emit(tb.ADDI(4, 3, 5));  // x4 = x3 + 5 = 15 (RAW)
+    tb.emit(tb.ADDI(1, 4, 5));  // x1 = x4 + 5 = 20 (RAW)
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
     tb.emit(tb.SW(1, 2, 0));
@@ -744,8 +740,8 @@ void test_forwarding(SocTestbench& tb) {
     tb.write_dmem(0x410, 100);
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x410));
-    tb.emit(tb.LW(3, 2, 0));           // x3 = 100
-    tb.emit(tb.ADDI(1, 3, 5));         // x1 = x3 + 5 = 105 (load-use)
+    tb.emit(tb.LW(3, 2, 0));   // x3 = 100
+    tb.emit(tb.ADDI(1, 3, 5)); // x1 = x3 + 5 = 105 (load-use)
     tb.emit(tb.ADDI(2, 0, 0));
     tb.emit(tb.LUI(2, 0x10000));
     tb.emit(tb.ADDI(2, 2, 0x400));
@@ -757,7 +753,7 @@ void test_forwarding(SocTestbench& tb) {
 // ============================================================================
 // Main
 // ============================================================================
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
     SocTestbench tb;
 

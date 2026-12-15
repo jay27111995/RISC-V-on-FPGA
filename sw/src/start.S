@@ -23,11 +23,11 @@ _boot:
     # Clear UART buffer pointers
     li t0, DMEM_BASE + 0x140   # TX_HEAD
     sw zero, 0(t0)
-    li t0, DMEM_BASE + 0x144   # TX_TAIL
+    li t0, DMEM_BASE + 0x148   # TX_TAIL
     sw zero, 0(t0)
     li t0, DMEM_BASE + 0x240   # RX_HEAD
     sw zero, 0(t0)
-    li t0, DMEM_BASE + 0x244   # RX_TAIL
+    li t0, DMEM_BASE + 0x248   # RX_TAIL
     sw zero, 0(t0)
     
     # Call main

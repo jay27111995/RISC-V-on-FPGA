@@ -1,0 +1,10 @@
+# verible-verilog-lint rules for rtl/*.sv (./check.sh lint). Lint is advisory.
+# Pure style rules that don't fit this codebase:
+-explicit-parameter-storage-type
+-unpacked-dimensions-range-ordering
+# Layout is owned by verible-verilog-format; the remaining long lines are tables
+-line-length
+# divider.sv uses nonblocking assignments to always_ff locals on purpose
+-always-ff-non-blocking
+# ALL_CAPS localparams are the project convention
+-parameter-name-style

@@ -1,88 +1,123 @@
 # RISC-V on FPGA
 
-> **Note**: This project was developed with AI assistance (Claude/Kiro).
+A RV32IMA RISC-V SoC on an Intel Agilex 7 FPGA. The host loads programs over a
+PCIe BAR, controls the CPU, and talks to it through a virtual UART. The same
+host tools also run against a Verilator co-simulation of the RTL.
 
-A complete RV32IMA RISC-V CPU with PCIe BAR interface and virtual UART, targeting Intel Agilex 7 FPGA.
+## Features
 
-## Status
+- **RV32IMA + Zicsr**, M-mode: ECALL/EBREAK/MRET/WFI/FENCE, timer interrupts, precise traps
+- **6-stage pipeline** (IF → ID → EX1 → EX2 → MEM → WB) at 250 MHz
+- **128 KB IMEM / 32 KB DMEM**, loaded from the host with `elf_loader`
+- **Virtual UART** over DMEM ring buffers, with printf/scanf in a small header-only libc
+- **PLIC stub** at 0x0C000000 for Zephyr compatibility
+- **Two debug loggers**: host bus sniffer and CPU memory-access logger
+- **Co-simulation**: every host tool and SW test runs unchanged against the RTL (`sim` instead of a PCI address)
 
-- **RV32IMA CPU**: ✅ Working (base + M extension + A extension)
-- **Machine Mode**: ✅ Working (CSRs, timer interrupts, traps, WFI)
+## Quick Start
 
-## TODO
+### Simulation (no hardware needed)
 
-- [ ] Integrate riscv-arch-test compliance suite
-- [ ] Fix multiplier timing (add pipeline stage for 250 MHz closure)
-- [ ] Zephyr RTOS board support
+```bash
+./run_tests.py --sim                 # build host + sw + sim_server, run all 25 tests
+./run_tests.py --sim --skip-build -j 8
+tb/run_unit_tests.sh                 # 13 Verilator unit/SoC benches
+```
+
+### Hardware
+
+```bash
+host/build.sh && sw/build_all.sh
+sudo host/bin/elf_loader sw/build/hello_sum.elf 0000:b1:00.0 12 --no-run
+sudo host/bin/uart_console 0000:b1:00.0 12
+./run_tests.py --skip-build          # SW test suite on the board
+./run_tests.py --skip-build --host   # self-checking host programs on the board
+```
+
+The same in co-simulation:
+
+```bash
+tb/build_sim_server.sh && tb/sim_server &
+host/bin/elf_loader sw/build/hello_sum.elf sim 0 --no-run
+host/bin/uart_console sim 0
+```
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Architecture](docs/architecture.md) | System overview, memory maps, pipeline, hazards |
+| [RTL Modules](docs/rtl-modules.md) | Each RTL module: decode, CSRs, traps, loggers |
+| [Host Tools](docs/host-tools.md) | elf_loader, uart_console, test programs, VFIO setup |
+| [Software](docs/software.md) | Toolchain, runtime model, libc, test programs |
+| [Simulation](docs/simulation.md) | Co-simulation, test runner, unit benches, debugging |
+| [FPGA Build](docs/fpga-build.md) | Building, programming, bring-up checklist |
+| [Dev Guide](docs/dev-guide.md) | Development flow, rules, known issues |
+| [Changelog](CHANGELOG.md) | Changes and test status per revision |
 
 ## Project Structure
 
 ```
-├── rtl/          # SystemVerilog RTL (CPU, SoC, memories)
-├── sw/           # Software (libc, examples, build tools)
-├── host/         # Host tools (elf_loader, uart_console)
-├── tb/           # Testbench (Verilator)
-└── *.sof         # FPGA bitstream
+├── rtl/              # SystemVerilog RTL + Platform Designer / Quartus files
+├── tb/               # Verilator benches, sim_server (co-sim), run_unit_tests.sh
+├── host/             # Host tools + BAR library (VFIO and sim backends)
+├── sw/               # Bare-metal programs, libc headers, start.S, link.ld
+├── docs/             # Documentation
+├── run_tests.py      # Test runner (hardware or --sim)
+├── build_fpga.sh     # Bitstream build
+└── *.sof             # Bitstream (0x05)
 ```
 
-See README in each folder for details.
+## Memory Map (BAR2)
 
-## Quick Start
+| Offset            | Region       | Description                          |
+|-------------------|--------------|--------------------------------------|
+| 0x00000 - 0x000FF | Control      | CTRL, STATUS, PC, perf counters      |
+| 0x20000 - 0x3FFFF | IMEM         | 128 KB instruction memory            |
+| 0x40000 - 0x40FFF | Bus sniffer  | 32-entry host access log             |
+| 0x50000 - 0x50FFF | CPU logger   | 256-entry CPU access log             |
+| 0x80000 - 0x87FFF | DMEM         | 32 KB data memory (CPU: 0x10000000)  |
 
-```bash
-# Build a program
-cd sw
-./build.sh examples/hello_sum.c
+## ISA Support
 
-# Load and run
-cd ..
-sudo host/bin/elf_loader sw/build/hello_sum.elf 0000:b1:00.0 12
-sudo host/bin/uart_console 0000:b1:00.0 12
-```
-
-## Running Tests
-
-```bash
-# Run all tests (builds host tools and SW, then runs tests)
-./run_tests.py
-
-# Skip build, just run tests
-./run_tests.py --skip-build
-
-# Run specific test
-./run_tests.py -t ecall_test
-
-# Verbose output
-./run_tests.py -v -t ecall_test
-
-# Multiple specific tests
-./run_tests.py -t ecall_test -t wfi_test
-```
-
-Tests print `===END===` as end marker. The script reads UART output until it sees this marker.
+| Extension | Instructions | Status |
+|-----------|--------------|--------|
+| RV32I | ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT(U), loads/stores (B/H/W), branches, JAL(R), LUI, AUIPC | ✅ |
+| M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | ✅ |
+| A | LR.W, SC.W | ✅ |
+| Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | ✅ |
+| Machine mode | ECALL, EBREAK, MRET, WFI, FENCE, FENCE.I | ✅ |
 
 ## Specs
 
 | Feature | Value |
 |---------|-------|
 | ISA | RV32IMA |
-| Pipeline | 6-stage (IF→ID→EX1→EX2→MEM→WB) |
+| Pipeline | 6-stage |
 | Clock | 250 MHz |
-| IMEM | 128 KB |
-| DMEM | 32 KB |
+| IMEM / DMEM | 128 KB / 32 KB |
 | Target | Intel Agilex 7 (AGIB027R29A1E1VB) |
 | Interface | PCIe Gen4 x16 |
 
-## ISA Support
+## Test Status
 
-| Extension | Instructions | Status |
-|-----------|--------------|--------|
-| RV32I | Base integer (ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT, SLTU, LW, SW, BEQ, BNE, BLT, BGE, JAL, JALR, LUI, AUIPC) | ✅ |
-| M | Multiply/Divide (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU) | ✅ |
-| A | Atomics (LR.W, SC.W) | ✅ |
-| Zicsr | CSR access (CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI) | ✅ |
-| Machine Mode | ECALL, EBREAK, MRET, WFI, FENCE | ✅ |
+| Suite | Result |
+|-------|--------|
+| Unit benches (`tb/run_unit_tests.sh`) | 13/13 PASS |
+| Co-simulation (`run_tests.py --sim`) | 25/25 PASS |
+| Hardware | Needs a new bitstream with this branch's RTL fixes (see CHANGELOG) |
+
+## TODO
+
+- [ ] Build and validate a bitstream with the trap/store/PLIC fixes
+- [ ] Integrate the riscv-arch-test compliance suite (through co-sim)
+- [ ] Fix multiplier timing (add pipeline stage for 250 MHz closure)
+- [ ] Zephyr RTOS board support
 
 ## License
 
 MIT
+
+## Acknowledgments
+
+This project was developed with AI assistance (Claude/Kiro).

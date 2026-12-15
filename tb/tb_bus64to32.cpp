@@ -19,8 +19,8 @@
 #include "verilated.h"
 
 class Testbench {
-public:
-    Vbus64to32* dut;
+  public:
+    Vbus64to32 *dut;
     uint64_t cycle;
 
     // Simulated 32-bit memory
@@ -39,12 +39,15 @@ public:
         dut->in_rdata = 0;
 
         // Clear memory
-        for (int i = 0; i < 256; i++) mem[i] = 0;
+        for (int i = 0; i < 256; i++)
+            mem[i] = 0;
 
         // Reset
-        for (int i = 0; i < 5; i++) tick();
+        for (int i = 0; i < 5; i++)
+            tick();
         dut->rst_n = 1;
-        for (int i = 0; i < 2; i++) tick();
+        for (int i = 0; i < 2; i++)
+            tick();
     }
 
     ~Testbench() {
@@ -57,14 +60,14 @@ public:
         if (dut->out_wen) {
             uint32_t idx = (dut->out_addr >> 2) & 0xFF;
             mem[idx] = dut->out_wdata;
-            printf("  [cycle %lu] MEM WRITE: addr=0x%04X idx=%d data=0x%08X\n",
-                   cycle, dut->out_addr, idx, dut->out_wdata);
+            printf("  [cycle %lu] MEM WRITE: addr=0x%04X idx=%d data=0x%08X\n", cycle,
+                   dut->out_addr, idx, dut->out_wdata);
         }
         if (dut->out_ren) {
             uint32_t idx = (dut->out_addr >> 2) & 0xFF;
             dut->in_rdata = mem[idx];
-            printf("  [cycle %lu] MEM READ:  addr=0x%04X idx=%d data=0x%08X\n",
-                   cycle, dut->out_addr, idx, dut->in_rdata);
+            printf("  [cycle %lu] MEM READ:  addr=0x%04X idx=%d data=0x%08X\n", cycle,
+                   dut->out_addr, idx, dut->in_rdata);
         }
 
         dut->clk = 0;
@@ -110,7 +113,7 @@ public:
     }
 };
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
 
     Testbench tb;
@@ -158,8 +161,8 @@ int main(int argc, char** argv) {
     printf("mem[64] = 0x%08X (expected 0x00112233)\n", tb.mem[64]);
     printf("mem[65] = 0x%08X (expected 0xCAFEBABE)\n", tb.mem[65]);
 
-    if (tb.mem[0] == 0x12345678 && tb.mem[1] == 0xDEADBEEF &&
-        tb.mem[64] == 0x00112233 && tb.mem[65] == 0xCAFEBABE) {
+    if (tb.mem[0] == 0x12345678 && tb.mem[1] == 0xDEADBEEF && tb.mem[64] == 0x00112233 &&
+        tb.mem[65] == 0xCAFEBABE) {
         printf("PASS: All memory contents correct\n\n");
     } else {
         printf("FAIL: Memory contents incorrect\n\n");

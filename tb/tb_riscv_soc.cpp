@@ -33,19 +33,19 @@
 #include <cstdint>
 
 // Memory map constants (matching riscv_soc.sv)
-#define ADDR_CTRL     0x00000
-#define ADDR_STATUS   0x00008
-#define ADDR_PC       0x00010
-#define ADDR_IMEM     0x20000  // 128KB IMEM at 0x20000-0x3FFFF
-#define ADDR_DMEM     0x80000  // 32KB DMEM at 0x80000-0x87FFF
+#define ADDR_CTRL 0x00000
+#define ADDR_STATUS 0x00008
+#define ADDR_PC 0x00010
+#define ADDR_IMEM 0x20000 // 128KB IMEM at 0x20000-0x3FFFF
+#define ADDR_DMEM 0x80000 // 32KB DMEM at 0x80000-0x87FFF
 
 // ============================================================================
 // Testbench Helper Class
 // ============================================================================
 
 class SocTestbench {
-public:
-    Vriscv_soc* soc;
+  public:
+    Vriscv_soc *soc;
 
     SocTestbench() {
         soc = new Vriscv_soc;
@@ -64,9 +64,7 @@ public:
         tick();
     }
 
-    ~SocTestbench() {
-        delete soc;
-    }
+    ~SocTestbench() { delete soc; }
 
     // Single clock cycle
     void tick() {
@@ -78,7 +76,7 @@ public:
 
     // BAR write (single cycle)
     void bar_write(uint32_t addr, uint32_t data) {
-        soc->addr = addr & 0xFFFFF;  // 20-bit address
+        soc->addr = addr & 0xFFFFF; // 20-bit address
         soc->wdata = data;
         soc->wen = 1;
         soc->ren = 0;
@@ -88,7 +86,7 @@ public:
 
     // BAR read (requires 2 cycles for registered read)
     uint32_t bar_read(uint32_t addr) {
-        soc->addr = addr & 0xFFFFF;  // 20-bit address
+        soc->addr = addr & 0xFFFFF; // 20-bit address
         soc->wen = 0;
         soc->ren = 1;
         tick();
@@ -103,42 +101,34 @@ public:
     }
 
     // ---- DMEM Access (at 0x80000) ----
-    void write_dmem(uint32_t word_idx, uint32_t data) {
-        bar_write(ADDR_DMEM + word_idx * 4, data);
-    }
+    void write_dmem(uint32_t word_idx, uint32_t data) { bar_write(ADDR_DMEM + word_idx * 4, data); }
 
-    uint32_t read_dmem(uint32_t word_idx) {
-        return bar_read(ADDR_DMEM + word_idx * 4);
-    }
+    uint32_t read_dmem(uint32_t word_idx) { return bar_read(ADDR_DMEM + word_idx * 4); }
 
     // ---- Control Registers ----
     void reset_cpu() {
-        bar_write(ADDR_CTRL, 0x02);  // Set RESET bit
+        bar_write(ADDR_CTRL, 0x02); // Set RESET bit
         tick();
     }
 
     void start_cpu() {
-        bar_write(ADDR_CTRL, 0x01);  // Set RUN bit
+        bar_write(ADDR_CTRL, 0x01); // Set RUN bit
     }
 
     void stop_cpu() {
-        bar_write(ADDR_CTRL, 0x00);  // Clear RUN bit
+        bar_write(ADDR_CTRL, 0x00); // Clear RUN bit
     }
 
-    uint32_t read_pc() {
-        return bar_read(ADDR_PC);
-    }
+    uint32_t read_pc() { return bar_read(ADDR_PC); }
 
-    uint32_t read_status() {
-        return bar_read(ADDR_STATUS);
-    }
+    uint32_t read_status() { return bar_read(ADDR_STATUS); }
 };
 
 // ============================================================================
 // Main Test
 // ============================================================================
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
 
     SocTestbench tb;
@@ -152,14 +142,14 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     printf("Loading test program...\n");
 
-    tb.write_imem(0, 0x00500093);  // ADDI x1, x0, 5
-    tb.write_imem(1, 0x00300113);  // ADDI x2, x0, 3
-    tb.write_imem(2, 0x002081b3);  // ADD  x3, x1, x2
-    tb.write_imem(3, 0x40208233);  // SUB  x4, x1, x2
-    tb.write_imem(4, 0x00302023);  // SW   x3, 0(x0)
-    tb.write_imem(5, 0x00002283);  // LW   x5, 0(x0)
-    tb.write_imem(6, 0x00402303);  // LW   x6, 4(x0)
-    tb.write_imem(7, 0x00000063);  // BEQ  x0, x0, 0
+    tb.write_imem(0, 0x00500093); // ADDI x1, x0, 5
+    tb.write_imem(1, 0x00300113); // ADDI x2, x0, 3
+    tb.write_imem(2, 0x002081b3); // ADD  x3, x1, x2
+    tb.write_imem(3, 0x40208233); // SUB  x4, x1, x2
+    tb.write_imem(4, 0x00302023); // SW   x3, 0(x0)
+    tb.write_imem(5, 0x00002283); // LW   x5, 0(x0)
+    tb.write_imem(6, 0x00402303); // LW   x6, 4(x0)
+    tb.write_imem(7, 0x00000063); // BEQ  x0, x0, 0
 
     // Pre-initialize DMEM[1] for LW test
     tb.write_dmem(1, 200);

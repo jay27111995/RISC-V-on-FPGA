@@ -12,25 +12,25 @@
 #include "../host/include/riscv_tests.h"
 
 // BAR offsets (must match riscv_host.c)
-#define BAR_CTRL      0x0000
-#define BAR_STATUS    0x0008
-#define BAR_PC        0x0010
-#define BAR_CYCLES    0x0020
-#define BAR_IMEM      0x20000
-#define BAR_SNIFFER   0x40000
-#define BAR_CPULOG    0x50000
-#define BAR_DMEM      0x80000
+#define BAR_CTRL 0x0000
+#define BAR_STATUS 0x0008
+#define BAR_PC 0x0010
+#define BAR_CYCLES 0x0020
+#define BAR_IMEM 0x20000
+#define BAR_SNIFFER 0x40000
+#define BAR_CPULOG 0x50000
+#define BAR_DMEM 0x80000
 
-#define CPULOG_COUNT  0x0000
-#define CPULOG_CTRL   0x0008
+#define CPULOG_COUNT 0x0000
+#define CPULOG_CTRL 0x0008
 #define CPULOG_ENTRY0 0x0010
 
-#define CTRL_RUN      (1 << 0)
-#define CTRL_RESET    (1 << 1)
+#define CTRL_RUN (1 << 0)
+#define CTRL_RESET (1 << 1)
 
 // Simulated BAR access via AXI (copied from working tb_axi_core.cpp)
 class SimulatedBAR {
-public:
+  public:
     Vaxi_core_hw *dut;
     uint64_t cycle;
 
@@ -48,9 +48,11 @@ public:
         dut->axi_lite_s_wstrb = 0xFF;
 
         // Reset
-        for (int i = 0; i < 10; i++) tick();
+        for (int i = 0; i < 10; i++)
+            tick();
         dut->rst = 0;
-        for (int i = 0; i < 5; i++) tick();
+        for (int i = 0; i < 5; i++)
+            tick();
     }
 
     ~SimulatedBAR() {
@@ -76,7 +78,8 @@ public:
         while (!(dut->axi_lite_s_awready && dut->axi_lite_s_wready) && count-- > 0) {
             tick();
         }
-        if (count <= 0) return false;
+        if (count <= 0)
+            return false;
 
         tick();
         dut->axi_lite_s_awvalid = 0;
@@ -86,10 +89,12 @@ public:
         while (!dut->axi_lite_s_bvalid && count-- > 0) {
             tick();
         }
-        if (count <= 0) return false;
+        if (count <= 0)
+            return false;
 
         tick();
-        for (int i = 0; i < 5; i++) tick();
+        for (int i = 0; i < 5; i++)
+            tick();
         return true;
     }
 
@@ -116,13 +121,9 @@ public:
     }
 
     // Same API as riscv_host.c
-    void write64(uint32_t offset, uint64_t value) {
-        axi_write(offset, value);
-    }
+    void write64(uint32_t offset, uint64_t value) { axi_write(offset, value); }
 
-    uint64_t read64(uint32_t offset) {
-        return axi_read(offset);
-    }
+    uint64_t read64(uint32_t offset) { return axi_read(offset); }
 
     void write32(uint32_t offset, uint32_t value) {
         uint32_t aligned = offset & ~7;
@@ -175,19 +176,17 @@ public:
 
     void cpu_reset() {
         write32(BAR_CTRL, CTRL_RESET);
-        for (int i = 0; i < 10; i++) tick();
+        for (int i = 0; i < 10; i++)
+            tick();
     }
 
-    void cpu_run() {
-        write32(BAR_CTRL, CTRL_RUN);
-    }
+    void cpu_run() { write32(BAR_CTRL, CTRL_RUN); }
 
-    void cpu_stop() {
-        write32(BAR_CTRL, 0);
-    }
+    void cpu_stop() { write32(BAR_CTRL, 0); }
 
     void run_cycles(int n) {
-        for (int i = 0; i < n; i++) tick();
+        for (int i = 0; i < n; i++)
+            tick();
     }
 
     void clear_dmem() {
@@ -208,9 +207,9 @@ typedef struct {
     uint8_t type;
 } cpulog_entry_t;
 
-#define CPULOG_TYPE_IFETCH  0
-#define CPULOG_TYPE_DLOAD   1
-#define CPULOG_TYPE_DSTORE  2
+#define CPULOG_TYPE_IFETCH 0
+#define CPULOG_TYPE_DLOAD 1
+#define CPULOG_TYPE_DSTORE 2
 
 static const char *cpulog_type_names[] = {"IFETCH", "DLOAD ", "DSTORE", "???"};
 
@@ -228,9 +227,8 @@ static void cpulog_read_entry(SimulatedBAR *bar, int idx, cpulog_entry_t *entry)
 }
 
 static void cpulog_print_entry(int idx, const cpulog_entry_t *entry) {
-    printf("    [%d] cycle=%lu %s addr=0x%05X data=0x%08X\n",
-           idx, entry->timestamp, cpulog_type_names[entry->type & 3],
-           entry->address, entry->data);
+    printf("    [%d] cycle=%lu %s addr=0x%05X data=0x%08X\n", idx, entry->timestamp,
+           cpulog_type_names[entry->type & 3], entry->address, entry->data);
 }
 
 // ----------------------------------------------------------------------------
@@ -253,11 +251,11 @@ static int run_single_test(SimulatedBAR *bar, const riscv_test_t *test, int test
         printf("  %s\n", test->desc);
     }
     if (test->expect_hex) {
-        printf("  Result: 0x%08X (expected 0x%08X) - %s\n\n",
-               result, test->expected, pass ? "PASS" : "FAIL");
+        printf("  Result: 0x%08X (expected 0x%08X) - %s\n\n", result, test->expected,
+               pass ? "PASS" : "FAIL");
     } else {
-        printf("  Result: %u (expected %u) - %s\n\n",
-               result, test->expected, pass ? "PASS" : "FAIL");
+        printf("  Result: %u (expected %u) - %s\n\n", result, test->expected,
+               pass ? "PASS" : "FAIL");
     }
     return pass;
 }
@@ -372,9 +370,9 @@ static int test_cpu_logger(SimulatedBAR *bar) {
     bar->cpu_reset();
 
     // Clear and enable logger
-    bar->write32(BAR_CPULOG + CPULOG_CTRL, 0x03);  // clear + enable
+    bar->write32(BAR_CPULOG + CPULOG_CTRL, 0x03); // clear + enable
     bar->run_cycles(10);
-    bar->write32(BAR_CPULOG + CPULOG_CTRL, 0x01);  // enable, log_imem=0
+    bar->write32(BAR_CPULOG + CPULOG_CTRL, 0x01); // enable, log_imem=0
 
     // Clear IMEM
     for (int i = 0; i < 64; i++) {
@@ -403,8 +401,10 @@ static int test_cpu_logger(SimulatedBAR *bar) {
         cpulog_entry_t entry;
         cpulog_read_entry(bar, i, &entry);
         cpulog_print_entry(i, &entry);
-        if (entry.type == CPULOG_TYPE_DLOAD) loads++;
-        if (entry.type == CPULOG_TYPE_DSTORE) stores++;
+        if (entry.type == CPULOG_TYPE_DLOAD)
+            loads++;
+        if (entry.type == CPULOG_TYPE_DSTORE)
+            stores++;
     }
 
     printf("  Found %d stores, %d loads\n", stores, loads);

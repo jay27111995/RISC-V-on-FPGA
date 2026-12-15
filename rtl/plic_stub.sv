@@ -20,9 +20,9 @@
 
 module plic_stub #(
     parameter BASE_ADDR = 32'h0C000000
-)(
-    input  logic        clk,
-    input  logic        rst_n,
+) (
+    input logic clk,
+    input logic rst_n,
 
     // CPU interface
     input  logic [31:0] addr,
@@ -38,7 +38,7 @@ module plic_stub #(
     wire addr_match = (addr[31:22] == BASE_ADDR[31:22]);
 
     // Hit is combinational - active when address matches and read/write active
-    assign hit = addr_match && (we || re);
+    assign hit   = addr_match && (we || re);
 
     // rdata is combinational - always 0 (no interrupts pending)
     // This ensures rdata is valid in the same cycle as hit

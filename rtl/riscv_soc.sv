@@ -54,8 +54,8 @@
 // ============================================================================
 
 module riscv_soc (
-    input  logic        clk,
-    input  logic        rst_n,
+    input logic clk,
+    input logic rst_n,
 
     // Host interface (32-bit, from bus64to32 adapter)
     input  logic [19:0] addr,
@@ -71,11 +71,11 @@ module riscv_soc (
 
     logic        ctrl_run;
     logic        ctrl_reset;
-    logic        cpu_halted;      // Set when EBREAK executed
+    logic        cpu_halted;  // Set when EBREAK executed
     logic [31:0] cpu_pc;
 
-    logic cpu_rst;
-    logic cpu_running;
+    logic        cpu_rst;
+    logic        cpu_running;
 
     assign cpu_rst = ~rst_n | ctrl_reset;
     assign cpu_running = ctrl_run & ~ctrl_reset & ~cpu_halted;
@@ -85,7 +85,7 @@ module riscv_soc (
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (~rst_n) begin
-            ctrl_run <= 1'b0;
+            ctrl_run   <= 1'b0;
             ctrl_reset <= 1'b0;
             cpu_halted <= 1'b0;
         end else begin
@@ -95,8 +95,7 @@ module riscv_soc (
             end
 
             // EBREAK halts the CPU
-            if (wb_ebreak && cpu_running)
-                cpu_halted <= 1'b1;
+            if (wb_ebreak && cpu_running) cpu_halted <= 1'b1;
 
             if (wen && addr[19:12] == 8'h00 && addr[7:2] == 6'd0) begin
                 ctrl_run   <= wdata[0];
@@ -137,42 +136,36 @@ module riscv_soc (
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (~rst_n) begin
-            perf_cycles    <= 32'h0;
-            perf_instrs    <= 32'h0;
-            perf_stalls    <= 32'h0;
-            perf_branches  <= 32'h0;
-            perf_br_taken  <= 32'h0;
-            perf_loads     <= 32'h0;
-            perf_stores    <= 32'h0;
+            perf_cycles   <= 32'h0;
+            perf_instrs   <= 32'h0;
+            perf_stalls   <= 32'h0;
+            perf_branches <= 32'h0;
+            perf_br_taken <= 32'h0;
+            perf_loads    <= 32'h0;
+            perf_stores   <= 32'h0;
         end else if (cpu_rst || (wen && addr[19:12] == 8'h00 && addr[7:2] == 6'd8)) begin
             // Clear on CPU reset or write to 0x20
-            perf_cycles    <= 32'h0;
-            perf_instrs    <= 32'h0;
-            perf_stalls    <= 32'h0;
-            perf_branches  <= 32'h0;
-            perf_br_taken  <= 32'h0;
-            perf_loads     <= 32'h0;
-            perf_stores    <= 32'h0;
+            perf_cycles   <= 32'h0;
+            perf_instrs   <= 32'h0;
+            perf_stalls   <= 32'h0;
+            perf_branches <= 32'h0;
+            perf_br_taken <= 32'h0;
+            perf_loads    <= 32'h0;
+            perf_stores   <= 32'h0;
         end else if (cpu_running) begin
             perf_cycles <= perf_cycles + 1;
 
-            if (wb_valid)
-                perf_instrs <= perf_instrs + 1;
+            if (wb_valid) perf_instrs <= perf_instrs + 1;
 
-            if (stall)
-                perf_stalls <= perf_stalls + 1;
+            if (stall) perf_stalls <= perf_stalls + 1;
 
-            if (mem_branch && mem_valid)
-                perf_branches <= perf_branches + 1;
+            if (mem_branch && mem_valid) perf_branches <= perf_branches + 1;
 
-            if (mem_branch_taken)
-                perf_br_taken <= perf_br_taken + 1;
+            if (mem_branch_taken) perf_br_taken <= perf_br_taken + 1;
 
-            if (mem_mem_read && mem_valid)
-                perf_loads <= perf_loads + 1;
+            if (mem_mem_read && mem_valid) perf_loads <= perf_loads + 1;
 
-            if (mem_mem_write && mem_valid)
-                perf_stores <= perf_stores + 1;
+            if (mem_mem_write && mem_valid && !store_host_conflict) perf_stores <= perf_stores + 1;
         end
     end
 
@@ -183,21 +176,19 @@ module riscv_soc (
     // IMEM: 128KB (32768 × 32-bit) for Zephyr RTOS
     // Host address: 0x20000 - 0x3FFFF (128KB)
     // CPU address: 0x00000 - 0x1FFFF (direct PC mapped to same array)
-    (* ramstyle = "M20K" *) logic [31:0] imem [0:32767];
+    (* ramstyle = "M20K" *) logic [31:0] imem[0:32767];
     logic [31:0] imem_host_rdata;
 
     // Host write: address range 0x2_0000 - 0x3_FFFF (128KB)
     wire is_imem_host = (addr[19:17] == 3'b001);  // 0x20000-0x3FFFF
     wire [14:0] host_imem_idx = addr[16:2];
     always_ff @(posedge clk) begin
-        if (wen && is_imem_host)
-            imem[host_imem_idx] <= wdata;
+        if (wen && is_imem_host) imem[host_imem_idx] <= wdata;
     end
 
     // Host read
     always_ff @(posedge clk) begin
-        if (ren && is_imem_host)
-            imem_host_rdata <= imem[host_imem_idx];
+        if (ren && is_imem_host) imem_host_rdata <= imem[host_imem_idx];
     end
 
     // Note: IMEM initialization removed for FPGA synthesis (exceeds 5000 iteration limit)
@@ -214,18 +205,23 @@ module riscv_soc (
     logic [31:0] cpu_dmem_wdata;
     logic [31:0] cpu_dmem_rdata;
     logic        cpu_dmem_we;
-    logic [3:0]  cpu_dmem_be;  // Byte enables for byte/half stores
+    logic [ 3:0] cpu_dmem_be;  // Byte enables for byte/half stores
     logic        cpu_dmem_rdata_valid;
 
     // Address indexing (word-aligned, 32-bit entries) - 13 bits for 8K words
-    wire [12:0] cpu_dmem_idx  = cpu_dmem_addr[14:2];
-    wire [12:0] host_dmem_idx = addr[14:2];
+    wire  [12:0] cpu_dmem_idx = cpu_dmem_addr[14:2];
+    wire  [12:0] host_dmem_idx = addr[14:2];
 
     // Write enables - DMEM at 0x8_0000 - 0x8_7FFF (32KB)
-    wire is_dmem_host = (addr[19:15] == 5'b10000);  // 0x80000-0x87FFF
-    wire host_dmem_wen = wen && is_dmem_host;
-    wire host_dmem_ren = ren && is_dmem_host;
-    wire cpu_dmem_wen  = cpu_dmem_we && cpu_running && !host_dmem_wen;
+    wire         is_dmem_host = (addr[19:15] == 5'b10000);  // 0x80000-0x87FFF
+    wire         host_dmem_wen = wen && is_dmem_host;
+    wire         host_dmem_ren = ren && is_dmem_host;
+    wire         cpu_dmem_wen = cpu_dmem_we && cpu_running && !host_dmem_wen;
+
+    // DMEM only decodes the low address bits, so stores to other CPU-visible
+    // regions must be kept out of it or they alias into DMEM[addr[14:2]].
+    // PLIC stub: 0x0C000000 - 0x0FFFFFFF (see plic_stub.sv)
+    wire         cpu_is_plic_addr = (cpu_dmem_addr[31:22] == 10'h030);
 
     // Host read data
     logic [31:0] dmem_host_rdata;
@@ -235,23 +231,23 @@ module riscv_soc (
         .DEPTH(8192),
         .ADDR_WIDTH(13)
     ) u_dmem (
-        .clk            (clk),
+        .clk(clk),
 
         // CPU port
         .cpu_en         (cpu_running),
         .cpu_addr       (cpu_dmem_idx),
         .cpu_wdata      (cpu_dmem_wdata),
-        .cpu_we         (cpu_dmem_we && !host_dmem_wen),
+        .cpu_we         (cpu_dmem_we && !host_dmem_wen && !cpu_is_plic_addr),
         .cpu_be         (cpu_dmem_be),
         .cpu_rdata      (cpu_dmem_rdata),
         .cpu_rdata_valid(cpu_dmem_rdata_valid),
 
         // Host port
-        .host_en        (is_dmem_host),
-        .host_addr      (host_dmem_idx),
-        .host_wdata     (wdata),
-        .host_we        (host_dmem_wen),
-        .host_rdata     (dmem_host_rdata)
+        .host_en   (is_dmem_host),
+        .host_addr (host_dmem_idx),
+        .host_wdata(wdata),
+        .host_we   (host_dmem_wen),
+        .host_rdata(dmem_host_rdata)
     );
 
     // Note: DMEM initialization removed for FPGA synthesis (exceeds 5000 iteration limit)
@@ -271,21 +267,24 @@ module riscv_soc (
         casez (addr[19:12])
             8'h00: begin  // Control registers
                 case (addr[7:2])
-                    6'd0:  rdata = {30'b0, ctrl_reset, ctrl_run};  // 0x00 CTRL
-                    6'd2:  rdata = {30'b0, cpu_halted, cpu_running};  // 0x08 STATUS [0]=running, [1]=halted
-                    6'd4:  rdata = cpu_pc;                         // 0x10 PC
-                    6'd8:  rdata = perf_cycles;                    // 0x20 CYCLES
-                    6'd9:  rdata = perf_instrs;                    // 0x24 INSTRS
-                    6'd10: rdata = perf_stalls;                    // 0x28 STALLS
-                    6'd11: rdata = perf_branches;                  // 0x2C BRANCHES
-                    6'd12: rdata = perf_br_taken;                  // 0x30 BR_TAKEN
-                    6'd13: rdata = perf_loads;                     // 0x34 LOADS
-                    6'd14: rdata = perf_stores;                    // 0x38 STORES
+                    6'd0: rdata = {30'b0, ctrl_reset, ctrl_run};  // 0x00 CTRL
+                    6'd2:
+                    rdata = {
+                        30'b0, cpu_halted, cpu_running
+                    };  // 0x08 STATUS [0]=running, [1]=halted
+                    6'd4: rdata = cpu_pc;  // 0x10 PC
+                    6'd8: rdata = perf_cycles;  // 0x20 CYCLES
+                    6'd9: rdata = perf_instrs;  // 0x24 INSTRS
+                    6'd10: rdata = perf_stalls;  // 0x28 STALLS
+                    6'd11: rdata = perf_branches;  // 0x2C BRANCHES
+                    6'd12: rdata = perf_br_taken;  // 0x30 BR_TAKEN
+                    6'd13: rdata = perf_loads;  // 0x34 LOADS
+                    6'd14: rdata = perf_stores;  // 0x38 STORES
                     default: rdata = 32'h0;
                 endcase
             end
-            8'h2?, 8'h3?: rdata = imem_host_rdata;   // IMEM 0x2_0000 - 0x3_FFFF
-            8'h8?:        rdata = dmem_host_rdata;   // DMEM 0x8_0000 - 0x8_7FFF
+            8'h2?, 8'h3?: rdata = imem_host_rdata;  // IMEM 0x2_0000 - 0x3_FFFF
+            8'h8?:        rdata = dmem_host_rdata;  // DMEM 0x8_0000 - 0x8_7FFF
             8'h50:        rdata = cpu_logger_rdata;  // CPU logger 0x5_0000
             default:      rdata = 32'h0;
         endcase
@@ -301,13 +300,13 @@ module riscv_soc (
     // Forward declarations for hazard detection and performance counters
     // 6-stage pipeline: IF -> ID -> EX1 -> EX2 -> MEM -> WB
     //                              (fwd)   (ALU)
-    logic        ex1_mem_read, ex1_valid;
-    logic        ex2_mem_read, ex2_valid;
-    logic [4:0]  ex1_rd, ex2_rd, id_rs1, id_rs2;
+    logic ex1_mem_read, ex1_valid;
+    logic ex2_mem_read, ex2_valid;
+    logic [4:0] ex1_rd, ex2_rd, id_rs1, id_rs2;
     logic        id_valid;
     logic [31:0] mem_branch_target;
-    logic [4:0]  mem_rd, ex1_rs1, ex1_rs2;
-    logic        ex1_sc_w, ex2_sc_w, mem_sc_w;  // SC.W signals for hazard detection
+    logic [4:0] mem_rd, ex1_rs1, ex1_rs2;
+    logic ex1_sc_w, ex2_sc_w, mem_sc_w;  // SC.W signals for hazard detection
 
     // Load/SC.W-use hazard: stall when a load or SC.W is followed by dependent instruction
     // SC.W result (like loads) is only available in WB stage, not earlier
@@ -333,8 +332,23 @@ module riscv_soc (
     // WFI stall: stall until interrupt pending (defined after CSR declarations)
     logic wfi_stall;
 
+    // Host/CPU DMEM write collision: DMEM has one write port and the host has
+    // priority, so a CPU store in the same cycle as a host DMEM write would be
+    // dropped. Hold the pipeline (like a load-data wait) and retry next cycle.
+    logic store_host_conflict;
+
+    // Hold the whole pipeline in place (IF..WB do not advance)
+    wire mem_hold = hazard_load_data || store_host_conflict;
+
+    // Trap drain: ECALL / MRET / timer interrupt are taken in ID and flush the
+    // pipeline. Instructions already in EX1/EX2/MEM are OLDER than the trap and
+    // must retire first (precise traps), so wait until they have drained.
+    logic trap_pending;
+    wire pipe_busy = ex1_valid || ex2_valid || mem_valid;
+    wire trap_drain_stall = trap_pending && pipe_busy;
+
     assign stall = hazard_load_use_ex1 || hazard_load_use_ex2 || hazard_load_use_mem ||
-                   hazard_load_data || mul_stall || div_stall || wfi_stall;
+                   mem_hold || mul_stall || div_stall || wfi_stall || trap_drain_stall;
     // Note: interrupt_flush is defined near PC logic and combined here
     wire flush_base = mem_branch_taken;
     // flush will be redefined below after interrupt_flush is computed
@@ -347,8 +361,7 @@ module riscv_soc (
         end else if (cpu_running) begin
             if (mem_load_wait == 2'd0) begin
                 // Not waiting - check if new load is entering MEM
-                if (ex2_mem_read && ex2_valid)
-                    mem_load_wait <= 2'd3;  // Stall for 3 cycles
+                if (ex2_mem_read && ex2_valid) mem_load_wait <= 2'd3;  // Stall for 3 cycles
             end else begin
                 // Currently waiting - count down
                 mem_load_wait <= mem_load_wait - 2'd1;
@@ -366,8 +379,12 @@ module riscv_soc (
     // Determine which PC to save for interrupt (use ID stage PC as the "next" instruction)
     assign interrupt_pc = id_pc;
 
-    // ECALL trap detection - triggers when ECALL reaches ID stage
-    wire ecall_trap = id_valid && id_ecall;
+    // ECALL trap detection - triggers when ECALL is in ID and older
+    // instructions have drained (see trap_drain_stall)
+    wire ecall_trap = id_valid && id_ecall && !pipe_busy;
+
+    // MRET takes effect under the same drain condition
+    wire mret_take = id_valid && is_mret && !pipe_busy;
 
     // Forward mepc from EX1, EX2 or MEM stage if it's being written
     wire mepc_fwd_from_ex1 = ex1_valid && ex1_csr_en && (ex1_csr_addr == CSR_MEPC);
@@ -382,25 +399,23 @@ module riscv_soc (
     // PC next selection: interrupt > ECALL > MRET > branch/jump > sequential
     wire [31:0] if_pc_next = interrupt_taken ? csr_mtvec :
                              ecall_trap ? csr_mtvec :
-                             (id_valid && is_mret) ? mepc_for_mret :
+                             mret_take ? mepc_for_mret :
                              mem_branch_taken ? mem_branch_target :
                              (if_pc + 32'd4);
 
     // Flush pipeline when taking interrupt, ECALL, or executing MRET
-    wire interrupt_flush = interrupt_taken || ecall_trap || (id_valid && is_mret);
+    wire interrupt_flush = interrupt_taken || ecall_trap || mret_take;
 
     // Combined flush signal
     assign flush = flush_base || interrupt_flush;
 
     always_ff @(posedge clk) begin
-        if (cpu_rst)
-            if_pc <= 32'h0;
-        else if (cpu_running && (!stall || flush))
-            if_pc <= if_pc_next;
+        if (cpu_rst) if_pc <= 32'h0;
+        else if (cpu_running && (!stall || flush)) if_pc <= if_pc_next;
     end
 
     assign if_instr = imem[if_pc[16:2]];
-    assign cpu_pc = if_pc;
+    assign cpu_pc   = if_pc;
 
     // =========================================================================
     // IF/ID Pipeline Register
@@ -424,51 +439,51 @@ module riscv_soc (
     // Stage 2: ID (Instruction Decode)
     // =========================================================================
 
-    logic [4:0]  id_rd;
+    logic [ 4:0] id_rd;
     logic [31:0] id_imm;
-    logic [4:0]  id_alu_op;
-    logic        id_reg_write, id_alu_src, id_mem_read, id_mem_write, id_branch;
-    logic [2:0]  id_branch_op;
-    logic        id_jump, id_jump_reg;
-    logic        id_lui, id_auipc;
+    logic [ 4:0] id_alu_op;
+    logic id_reg_write, id_alu_src, id_mem_read, id_mem_write, id_branch;
+    logic [2:0] id_branch_op;
+    logic id_jump, id_jump_reg;
+    logic id_lui, id_auipc;
     logic        id_ebreak;
-    logic [2:0]  id_mem_op;
+    logic [ 2:0] id_mem_op;
 
     // CSR signals from decoder
     logic        id_csr_en;
-    logic [1:0]  id_csr_op;
+    logic [ 1:0] id_csr_op;
     logic        id_csr_imm;
     logic [11:0] id_csr_addr;
 
     decoder decoder_inst (
-        .instr     (id_instr),
-        .rs1       (id_rs1),
-        .rs2       (id_rs2),
-        .rd        (id_rd),
-        .imm       (id_imm),
-        .alu_op    (id_alu_op),
-        .reg_write (id_reg_write),
-        .alu_src   (id_alu_src),
-        .mem_read  (id_mem_read),
-        .mem_write (id_mem_write),
-        .mem_op    (id_mem_op),
-        .branch    (id_branch),
-        .branch_op (id_branch_op),
-        .jump      (id_jump),
-        .jump_reg  (id_jump_reg),
-        .lui       (id_lui),
-        .auipc     (id_auipc),
-        .ebreak    (id_ebreak),
-        .ecall     (id_ecall),
-        .wfi       (id_wfi),
-        .fence     (id_fence),
-        .fence_i   (id_fence_i),
-        .lr_w      (id_lr_w),
-        .sc_w      (id_sc_w),
-        .csr_en    (id_csr_en),
-        .csr_op    (id_csr_op),
-        .csr_imm   (id_csr_imm),
-        .csr_addr  (id_csr_addr)
+        .instr    (id_instr),
+        .rs1      (id_rs1),
+        .rs2      (id_rs2),
+        .rd       (id_rd),
+        .imm      (id_imm),
+        .alu_op   (id_alu_op),
+        .reg_write(id_reg_write),
+        .alu_src  (id_alu_src),
+        .mem_read (id_mem_read),
+        .mem_write(id_mem_write),
+        .mem_op   (id_mem_op),
+        .branch   (id_branch),
+        .branch_op(id_branch_op),
+        .jump     (id_jump),
+        .jump_reg (id_jump_reg),
+        .lui      (id_lui),
+        .auipc    (id_auipc),
+        .ebreak   (id_ebreak),
+        .ecall    (id_ecall),
+        .wfi      (id_wfi),
+        .fence    (id_fence),
+        .fence_i  (id_fence_i),
+        .lr_w     (id_lr_w),
+        .sc_w     (id_sc_w),
+        .csr_en   (id_csr_en),
+        .csr_op   (id_csr_op),
+        .csr_imm  (id_csr_imm),
+        .csr_addr (id_csr_addr)
     );
 
     // System instruction signals from decoder
@@ -482,14 +497,14 @@ module riscv_soc (
     logic [31:0] id_rs1_data, id_rs2_data;
 
     regfile regfile_inst (
-        .clk      (clk),
-        .we       (wb_reg_write && cpu_running),
-        .rs1_addr (id_rs1),
-        .rs2_addr (id_rs2),
-        .rd_addr  (wb_rd),
-        .rd_data  (wb_rd_data),
-        .rs1_data (id_rs1_data),
-        .rs2_data (id_rs2_data)
+        .clk     (clk),
+        .we      (wb_reg_write && cpu_running),
+        .rs1_addr(id_rs1),
+        .rs2_addr(id_rs2),
+        .rd_addr (wb_rd),
+        .rd_data (wb_rd_data),
+        .rs1_data(id_rs1_data),
+        .rs2_data(id_rs2_data)
     );
 
     // =========================================================================
@@ -497,57 +512,57 @@ module riscv_soc (
     // =========================================================================
 
     // CSR addresses
-    localparam CSR_MSTATUS  = 12'h300;
-    localparam CSR_MIE      = 12'h304;
-    localparam CSR_MTVEC    = 12'h305;
+    localparam CSR_MSTATUS = 12'h300;
+    localparam CSR_MIE = 12'h304;
+    localparam CSR_MTVEC = 12'h305;
     localparam CSR_MSCRATCH = 12'h340;
-    localparam CSR_MEPC     = 12'h341;
-    localparam CSR_MCAUSE   = 12'h342;
-    localparam CSR_MTVAL    = 12'h343;
-    localparam CSR_MIP      = 12'h344;
-    localparam CSR_MCYCLE   = 12'hB00;
-    localparam CSR_MCYCLEH  = 12'hB80;
+    localparam CSR_MEPC = 12'h341;
+    localparam CSR_MCAUSE = 12'h342;
+    localparam CSR_MTVAL = 12'h343;
+    localparam CSR_MIP = 12'h344;
+    localparam CSR_MCYCLE = 12'hB00;
+    localparam CSR_MCYCLEH = 12'hB80;
     localparam CSR_MINSTRET = 12'hB02;
     localparam CSR_MINSTRETH = 12'hB82;
 
     // CSR registers
     logic [31:0] csr_mstatus;  // Machine status
-    logic [31:0] csr_mie;      // Machine interrupt enable
-    logic [31:0] csr_mtvec;    // Machine trap vector
-    logic [31:0] csr_mscratch; // Machine scratch register
-    logic [31:0] csr_mepc;     // Machine exception PC
-    logic [31:0] csr_mcause;   // Machine cause
-    logic [31:0] csr_mtval;    // Machine trap value
-    logic [31:0] csr_mip;      // Machine interrupt pending
+    logic [31:0] csr_mie;  // Machine interrupt enable
+    logic [31:0] csr_mtvec;  // Machine trap vector
+    logic [31:0] csr_mscratch;  // Machine scratch register
+    logic [31:0] csr_mepc;  // Machine exception PC
+    logic [31:0] csr_mcause;  // Machine cause
+    logic [31:0] csr_mtval;  // Machine trap value
+    logic [31:0] csr_mip;  // Machine interrupt pending
 
     // Performance counters (64-bit)
-    logic [63:0] csr_mcycle;   // Cycle counter
-    logic [63:0] csr_minstret; // Instructions retired counter
+    logic [63:0] csr_mcycle;  // Cycle counter
+    logic [63:0] csr_minstret;  // Instructions retired counter
 
     // Timer registers (64-bit)
-    logic [63:0] mtime;        // Timer counter
-    logic [63:0] mtimecmp;     // Timer compare
+    logic [63:0] mtime;  // Timer counter
+    logic [63:0] mtimecmp;  // Timer compare
 
     // Timer interrupt
-    wire timer_interrupt = (mtime >= mtimecmp) && csr_mie[7] && csr_mstatus[3];
+    wire         timer_interrupt = (mtime >= mtimecmp) && csr_mie[7] && csr_mstatus[3];
 
     // WFI (Wait For Interrupt) implementation
     // WFI stalls until (mip & mie) != 0, regardless of mstatus.MIE
     // When an interrupt is taken during WFI, MRET returns to WFI which should
     // then execute as a NOP (not re-stall)
-    logic wfi_waiting;       // We're in WFI wait state
-    logic wfi_skip_next;     // Skip next WFI (after interrupt serviced)
-    wire wfi_wake = ((csr_mip & csr_mie) != 32'b0);
+    logic        wfi_waiting;  // We're in WFI wait state
+    logic        wfi_skip_next;  // Skip next WFI (after interrupt serviced)
+    wire         wfi_wake = ((csr_mip & csr_mie) != 32'b0);
     // Detect trap being taken (timer interrupt when globally enabled, or ECALL)
-    wire wfi_trap_taken = timer_interrupt || (id_valid && id_ecall);
+    wire         wfi_trap_taken = timer_interrupt || (id_valid && id_ecall);
 
     always_ff @(posedge clk) begin
         if (cpu_rst) begin
-            wfi_waiting <= 1'b0;
+            wfi_waiting   <= 1'b0;
             wfi_skip_next <= 1'b0;
         end else if (wfi_trap_taken && wfi_waiting) begin
             // Interrupt/trap taken while in WFI - set flag to skip WFI after MRET
-            wfi_waiting <= 1'b0;
+            wfi_waiting   <= 1'b0;
             wfi_skip_next <= 1'b1;
         end else if (flush) begin
             wfi_waiting <= 1'b0;
@@ -580,6 +595,10 @@ module riscv_soc (
     // MRET instruction detection
     wire is_mret = (id_instr == 32'h30200073);  // MRET opcode (in ID stage)
 
+    // A trap wants to be taken: stop issuing until the pipeline is empty
+    assign trap_pending = (id_valid && (id_ecall || is_mret)) ||
+                          (timer_interrupt && !interrupt_taken);
+
     // =========================================================================
     // ID/EX1 Pipeline Register
     // =========================================================================
@@ -587,15 +606,15 @@ module riscv_soc (
     logic [31:0] ex1_pc;
     logic [31:0] ex1_rs1_data, ex1_rs2_data;
     logic [31:0] ex1_imm;
-    logic [4:0]  ex1_alu_op;
-    logic        ex1_reg_write, ex1_alu_src, ex1_mem_write, ex1_branch;
-    logic [2:0]  ex1_branch_op;
-    logic        ex1_jump, ex1_jump_reg;
-    logic        ex1_lui, ex1_auipc;
+    logic [ 4:0] ex1_alu_op;
+    logic ex1_reg_write, ex1_alu_src, ex1_mem_write, ex1_branch;
+    logic [2:0] ex1_branch_op;
+    logic ex1_jump, ex1_jump_reg;
+    logic ex1_lui, ex1_auipc;
     logic        ex1_ebreak;
-    logic [2:0]  ex1_mem_op;
+    logic [ 2:0] ex1_mem_op;
     logic        ex1_csr_en;
-    logic [1:0]  ex1_csr_op;
+    logic [ 1:0] ex1_csr_op;
     logic        ex1_csr_imm;
     logic [11:0] ex1_csr_addr;
     logic        ex1_mret;  // MRET instruction
@@ -617,7 +636,7 @@ module riscv_soc (
             ex1_mret      <= 1'b0;
             ex1_lr_w      <= 1'b0;
             ex1_sc_w      <= 1'b0;
-        end else if (mul_stall || div_stall || hazard_load_data) begin
+        end else if (mul_stall || div_stall || mem_hold) begin
             // During multiply/divide/load-data stall: hold current values (don't advance or invalidate)
             // This preserves the instruction waiting in EX1
         end else if (stall) begin
@@ -646,23 +665,23 @@ module riscv_soc (
             ex1_rd        <= id_rd;
             ex1_reg_write <= id_reg_write && id_valid;
             ex1_alu_src   <= id_alu_src;
-            ex1_mem_read  <= id_mem_read  && id_valid;
+            ex1_mem_read  <= id_mem_read && id_valid;
             ex1_mem_write <= id_mem_write && id_valid;
             ex1_mem_op    <= id_mem_op;
-            ex1_branch    <= id_branch    && id_valid;
+            ex1_branch    <= id_branch && id_valid;
             ex1_branch_op <= id_branch_op;
-            ex1_jump      <= id_jump      && id_valid;
+            ex1_jump      <= id_jump && id_valid;
             ex1_jump_reg  <= id_jump_reg;
-            ex1_lui       <= id_lui       && id_valid;
-            ex1_auipc     <= id_auipc     && id_valid;
-            ex1_ebreak    <= id_ebreak    && id_valid;
-            ex1_csr_en    <= id_csr_en    && id_valid;
+            ex1_lui       <= id_lui && id_valid;
+            ex1_auipc     <= id_auipc && id_valid;
+            ex1_ebreak    <= id_ebreak && id_valid;
+            ex1_csr_en    <= id_csr_en && id_valid;
             ex1_csr_op    <= id_csr_op;
             ex1_csr_imm   <= id_csr_imm;
             ex1_csr_addr  <= id_csr_addr;
-            ex1_mret      <= is_mret      && id_valid;
-            ex1_lr_w      <= id_lr_w      && id_valid;
-            ex1_sc_w      <= id_sc_w      && id_valid;
+            ex1_mret      <= is_mret && id_valid;
+            ex1_lr_w      <= id_lr_w && id_valid;
+            ex1_sc_w      <= id_sc_w && id_valid;
             ex1_valid     <= id_valid;
         end
     end
@@ -674,13 +693,13 @@ module riscv_soc (
     // This stage selects forwarded operands and registers them.
     // Breaking the forwarding mux from the ALU reduces the critical path.
 
-    logic [31:0] ex2_result;      // Forward declaration
+    logic [31:0] ex2_result;  // Forward declaration
     logic [31:0] mem_alu_result;
-    logic        mem_reg_write;
-    logic        ex2_reg_write;
-    logic        wb_reg_write;
-    logic        wb_mem_read;
-    logic [4:0]  wb_rd;
+    logic mem_reg_write;
+    logic ex2_reg_write;
+    logic wb_reg_write;
+    logic wb_mem_read;
+    logic [4:0] wb_rd;
     logic [31:0] wb_rd_data;
 
     // Forwarding from EX2 stage (just computed ALU result)
@@ -713,23 +732,23 @@ module riscv_soc (
 
     logic [31:0] ex2_pc;
     logic [31:0] ex2_alu_a, ex2_alu_b;  // Registered ALU inputs
-    logic [31:0] ex2_rs2_fwd;           // Forwarded rs2 for stores
+    logic [31:0] ex2_rs2_fwd;  // Forwarded rs2 for stores
     logic [31:0] ex2_imm;
-    logic [4:0]  ex2_alu_op;
+    logic [ 4:0] ex2_alu_op;
     logic        ex2_alu_src;
-    logic        ex2_mem_write, ex2_branch;
-    logic [2:0]  ex2_branch_op;
-    logic        ex2_jump, ex2_jump_reg;
-    logic        ex2_lui, ex2_auipc;
+    logic ex2_mem_write, ex2_branch;
+    logic [2:0] ex2_branch_op;
+    logic ex2_jump, ex2_jump_reg;
+    logic ex2_lui, ex2_auipc;
     logic        ex2_ebreak;
-    logic [2:0]  ex2_mem_op;
+    logic [ 2:0] ex2_mem_op;
     logic        ex2_csr_en;
-    logic [1:0]  ex2_csr_op;
+    logic [ 1:0] ex2_csr_op;
     logic        ex2_csr_imm;
     logic [11:0] ex2_csr_addr;
     logic [31:0] ex2_csr_wdata;  // Data to write to CSR
-    logic        ex2_mret;       // MRET instruction
-    logic        ex2_lr_w;       // LR.W instruction
+    logic        ex2_mret;  // MRET instruction
+    logic        ex2_lr_w;  // LR.W instruction
     // ex2_sc_w is forward-declared above for hazard detection
 
     always_ff @(posedge clk) begin
@@ -747,7 +766,7 @@ module riscv_soc (
             ex2_mret      <= 1'b0;
             ex2_lr_w      <= 1'b0;
             ex2_sc_w      <= 1'b0;
-        end else if (cpu_running && !hazard_load_data && !mul_stall && !div_stall) begin
+        end else if (cpu_running && !mem_hold && !mul_stall && !div_stall) begin
             ex2_pc        <= ex1_pc;
             ex2_alu_a     <= ex1_fwd_rs1;
             ex2_alu_b     <= ex1_alu_src ? ex1_imm : ex1_fwd_rs2;
@@ -798,19 +817,19 @@ module riscv_soc (
 
     // Detect multiply operation type for multiplier
     // MUL=10000, MULH=10001, MULHSU=10010, MULHU=10011
-    wire [1:0] mul_op_type = ex2_alu_op[1:0];  // 00=MUL, 01=MULH, 10=MULHSU, 11=MULHU
+    wire  [ 1:0] mul_op_type = ex2_alu_op[1:0];  // 00=MUL, 01=MULH, 10=MULHSU, 11=MULHU
 
     // Pipelined multiplier instance (2 cycles)
     multiplier multiplier_inst (
-        .clk    (clk),
-        .rst_n  (rst_n),
-        .start  (mul_start),
-        .mul_op (mul_op_type),
-        .busy   (mul_busy),
-        .done   (mul_done),
-        .a      (ex2_alu_a),
-        .b      (ex2_alu_b),
-        .result (mul_result)
+        .clk   (clk),
+        .rst_n (rst_n),
+        .start (mul_start),
+        .mul_op(mul_op_type),
+        .busy  (mul_busy),
+        .done  (mul_done),
+        .a     (ex2_alu_a),
+        .b     (ex2_alu_b),
+        .result(mul_result)
     );
 
     // Multiplier control logic
@@ -844,36 +863,36 @@ module riscv_soc (
 
     // Detect signed divide operations
     // DIV=10100, REM=10110 are signed; DIVU=10101, REMU=10111 are unsigned
-    wire div_is_signed = !ex2_alu_op[0];  // LSB=0 means signed
+    wire         div_is_signed = !ex2_alu_op[0];  // LSB=0 means signed
 
     // Multi-cycle divider instance
     divider divider_inst (
-        .clk       (clk),
-        .rst_n     (rst_n),
-        .start     (div_start),
-        .is_signed (div_is_signed),
-        .busy      (div_busy),
-        .done      (div_done),
-        .dividend  (ex2_alu_a),
-        .divisor   (ex2_alu_b),
-        .quotient  (div_quotient),
-        .remainder (div_remainder)
+        .clk      (clk),
+        .rst_n    (rst_n),
+        .start    (div_start),
+        .is_signed(div_is_signed),
+        .busy     (div_busy),
+        .done     (div_done),
+        .dividend (ex2_alu_a),
+        .divisor  (ex2_alu_b),
+        .quotient (div_quotient),
+        .remainder(div_remainder)
     );
 
     // ALU instance - multiply and divide results come from external units
     alu alu_inst (
-        .a             (ex2_alu_a),
-        .b             (ex2_alu_b),
-        .op            (ex2_alu_op),
-        .result        (ex2_alu_result),
-        .zero          (ex2_alu_zero),
-        .lt            (ex2_alu_lt),
-        .ltu           (ex2_alu_ltu),
-        .is_mul_op     (alu_is_mul_op),
-        .mul_result    (mul_result),
-        .is_div_op     (alu_is_div_op),
-        .div_quotient  (div_quotient),
-        .div_remainder (div_remainder)
+        .a            (ex2_alu_a),
+        .b            (ex2_alu_b),
+        .op           (ex2_alu_op),
+        .result       (ex2_alu_result),
+        .zero         (ex2_alu_zero),
+        .lt           (ex2_alu_lt),
+        .ltu          (ex2_alu_ltu),
+        .is_mul_op    (alu_is_mul_op),
+        .mul_result   (mul_result),
+        .is_div_op    (alu_is_div_op),
+        .div_quotient (div_quotient),
+        .div_remainder(div_remainder)
     );
 
     // Divider control logic
@@ -914,9 +933,9 @@ module riscv_soc (
     logic [31:0] mem_csr_fwd_val;
     always_comb begin
         case (mem_csr_op)
-            2'b00: mem_csr_fwd_val = mem_csr_wdata;                       // CSRRW
-            2'b01: mem_csr_fwd_val = mem_csr_rdata | mem_csr_wdata;       // CSRRS
-            2'b10: mem_csr_fwd_val = mem_csr_rdata & ~mem_csr_wdata;      // CSRRC
+            2'b00:   mem_csr_fwd_val = mem_csr_wdata;  // CSRRW
+            2'b01:   mem_csr_fwd_val = mem_csr_rdata | mem_csr_wdata;  // CSRRS
+            2'b10:   mem_csr_fwd_val = mem_csr_rdata & ~mem_csr_wdata;  // CSRRC
             default: mem_csr_fwd_val = mem_csr_wdata;
         endcase
     end
@@ -928,19 +947,19 @@ module riscv_soc (
         end else begin
             // Read from CSR register
             case (ex2_csr_addr)
-                CSR_MSTATUS:  ex2_csr_rdata = csr_mstatus;
-                CSR_MIE:      ex2_csr_rdata = csr_mie;
-                CSR_MTVEC:    ex2_csr_rdata = csr_mtvec;
-                CSR_MSCRATCH: ex2_csr_rdata = csr_mscratch;
-                CSR_MEPC:     ex2_csr_rdata = csr_mepc;
-                CSR_MCAUSE:   ex2_csr_rdata = csr_mcause;
-                CSR_MTVAL:    ex2_csr_rdata = csr_mtval;
-                CSR_MIP:      ex2_csr_rdata = csr_mip;
-                CSR_MCYCLE:   ex2_csr_rdata = csr_mcycle[31:0];
-                CSR_MCYCLEH:  ex2_csr_rdata = csr_mcycle[63:32];
-                CSR_MINSTRET: ex2_csr_rdata = csr_minstret[31:0];
+                CSR_MSTATUS:   ex2_csr_rdata = csr_mstatus;
+                CSR_MIE:       ex2_csr_rdata = csr_mie;
+                CSR_MTVEC:     ex2_csr_rdata = csr_mtvec;
+                CSR_MSCRATCH:  ex2_csr_rdata = csr_mscratch;
+                CSR_MEPC:      ex2_csr_rdata = csr_mepc;
+                CSR_MCAUSE:    ex2_csr_rdata = csr_mcause;
+                CSR_MTVAL:     ex2_csr_rdata = csr_mtval;
+                CSR_MIP:       ex2_csr_rdata = csr_mip;
+                CSR_MCYCLE:    ex2_csr_rdata = csr_mcycle[31:0];
+                CSR_MCYCLEH:   ex2_csr_rdata = csr_mcycle[63:32];
+                CSR_MINSTRET:  ex2_csr_rdata = csr_minstret[31:0];
                 CSR_MINSTRETH: ex2_csr_rdata = csr_minstret[63:32];
-                default:      ex2_csr_rdata = 32'b0;
+                default:       ex2_csr_rdata = 32'b0;
             endcase
         end
     end
@@ -959,12 +978,12 @@ module riscv_soc (
     logic        mem_alu_ltu;
     logic [31:0] mem_pc;
     logic [31:0] mem_imm;
-    logic [2:0]  mem_branch_op;
-    logic        mem_jump, mem_jump_reg;
+    logic [ 2:0] mem_branch_op;
+    logic mem_jump, mem_jump_reg;
     logic        mem_ebreak;
-    logic [2:0]  mem_mem_op;
+    logic [ 2:0] mem_mem_op;
     logic        mem_csr_en;
-    logic [1:0]  mem_csr_op;
+    logic [ 1:0] mem_csr_op;
     logic [11:0] mem_csr_addr;
     logic [31:0] mem_csr_wdata;
     logic [31:0] mem_csr_rdata;
@@ -985,7 +1004,7 @@ module riscv_soc (
             mem_mret      <= 1'b0;
             mem_lr_w      <= 1'b0;
             mem_sc_w      <= 1'b0;
-        end else if (cpu_running && !hazard_load_data && !mul_stall && !div_stall) begin
+        end else if (cpu_running && !mem_hold && !mul_stall && !div_stall) begin
             // Normal advance from EX2 to MEM
             mem_alu_result <= ex2_result;
             mem_store_data <= ex2_rs2_fwd;
@@ -1031,12 +1050,12 @@ module riscv_soc (
     logic branch_condition;
     always_comb begin
         case (mem_branch_op)
-            3'b000:  branch_condition = mem_alu_zero;    // BEQ:  rs1 == rs2
-            3'b001:  branch_condition = !mem_alu_zero;   // BNE:  rs1 != rs2
-            3'b100:  branch_condition = mem_alu_lt;      // BLT:  rs1 < rs2 (signed)
-            3'b101:  branch_condition = !mem_alu_lt;     // BGE:  rs1 >= rs2 (signed)
-            3'b110:  branch_condition = mem_alu_ltu;     // BLTU: rs1 < rs2 (unsigned)
-            3'b111:  branch_condition = !mem_alu_ltu;    // BGEU: rs1 >= rs2 (unsigned)
+            3'b000:  branch_condition = mem_alu_zero;  // BEQ:  rs1 == rs2
+            3'b001:  branch_condition = !mem_alu_zero;  // BNE:  rs1 != rs2
+            3'b100:  branch_condition = mem_alu_lt;  // BLT:  rs1 < rs2 (signed)
+            3'b101:  branch_condition = !mem_alu_lt;  // BGE:  rs1 >= rs2 (signed)
+            3'b110:  branch_condition = mem_alu_ltu;  // BLTU: rs1 < rs2 (unsigned)
+            3'b111:  branch_condition = !mem_alu_ltu;  // BGEU: rs1 >= rs2 (unsigned)
             default: branch_condition = 1'b0;
         endcase
     end
@@ -1049,40 +1068,58 @@ module riscv_soc (
     assign mem_branch_target = mem_jump ? mem_jump_target : (mem_pc + mem_imm);
 
     // PC+4 for JAL/JALR to write to rd
-    wire [31:0] mem_pc_plus4 = mem_pc + 32'd4;
+    wire  [31:0] mem_pc_plus4 = mem_pc + 32'd4;
 
     // Address low bits for byte/half selection
-    wire [1:0] mem_addr_lo = mem_alu_result[1:0];
+    wire  [ 1:0] mem_addr_lo = mem_alu_result[1:0];
 
     // -------------------------------------------------------------------------
     // Store data and byte enables based on mem_op
     // mem_op: 000=SB, 001=SH, 010=SW
     // -------------------------------------------------------------------------
     logic [31:0] store_data_shifted;
-    logic [3:0]  store_byte_enable;
+    logic [ 3:0] store_byte_enable;
 
     always_comb begin
         store_data_shifted = mem_store_data;
-        store_byte_enable = 4'b1111;  // Default: all bytes (SW)
+        store_byte_enable  = 4'b1111;  // Default: all bytes (SW)
 
         case (mem_mem_op[1:0])
             2'b00: begin  // SB - store byte
                 case (mem_addr_lo)
-                    2'b00: begin store_data_shifted = {24'b0, mem_store_data[7:0]};       store_byte_enable = 4'b0001; end
-                    2'b01: begin store_data_shifted = {16'b0, mem_store_data[7:0], 8'b0}; store_byte_enable = 4'b0010; end
-                    2'b10: begin store_data_shifted = {8'b0, mem_store_data[7:0], 16'b0}; store_byte_enable = 4'b0100; end
-                    2'b11: begin store_data_shifted = {mem_store_data[7:0], 24'b0};       store_byte_enable = 4'b1000; end
+                    2'b00: begin
+                        store_data_shifted = {24'b0, mem_store_data[7:0]};
+                        store_byte_enable  = 4'b0001;
+                    end
+                    2'b01: begin
+                        store_data_shifted = {16'b0, mem_store_data[7:0], 8'b0};
+                        store_byte_enable  = 4'b0010;
+                    end
+                    2'b10: begin
+                        store_data_shifted = {8'b0, mem_store_data[7:0], 16'b0};
+                        store_byte_enable  = 4'b0100;
+                    end
+                    2'b11: begin
+                        store_data_shifted = {mem_store_data[7:0], 24'b0};
+                        store_byte_enable  = 4'b1000;
+                    end
                 endcase
             end
             2'b01: begin  // SH - store halfword
                 case (mem_addr_lo[1])
-                    1'b0: begin store_data_shifted = {16'b0, mem_store_data[15:0]};       store_byte_enable = 4'b0011; end
-                    1'b1: begin store_data_shifted = {mem_store_data[15:0], 16'b0};       store_byte_enable = 4'b1100; end
+                    1'b0: begin
+                        store_data_shifted = {16'b0, mem_store_data[15:0]};
+                        store_byte_enable  = 4'b0011;
+                    end
+                    1'b1: begin
+                        store_data_shifted = {mem_store_data[15:0], 16'b0};
+                        store_byte_enable  = 4'b1100;
+                    end
                 endcase
             end
             default: begin  // SW - store word
                 store_data_shifted = mem_store_data;
-                store_byte_enable = 4'b1111;
+                store_byte_enable  = 4'b1111;
             end
         endcase
     end
@@ -1106,13 +1143,16 @@ module riscv_soc (
 
     // Only write to memory on SC.W if the reservation is valid
     assign cpu_dmem_we = (mem_mem_write && mem_valid && !mem_sc_w) ||  // Normal store
-                         (mem_sc_w && mem_valid && sc_success);        // SC.W with valid reservation
+        (mem_sc_w && mem_valid && sc_success);  // SC.W with valid reservation
+
+    // Store blocked by a simultaneous host DMEM write -> hold and retry
+    assign store_host_conflict = cpu_running && cpu_dmem_we && host_dmem_wen && !cpu_is_plic_addr;
 
     always_ff @(posedge clk) begin
         if (cpu_rst) begin
             reservation_valid <= 1'b0;
             reservation_addr  <= 32'b0;
-        end else if (cpu_running) begin
+        end else if (cpu_running && !store_host_conflict) begin  // SC.W retried while held
             if (mem_lr_w && mem_valid) begin
                 // LR.W: Set reservation
                 reservation_valid <= 1'b1;
@@ -1140,16 +1180,18 @@ module riscv_soc (
     // 0x1004: MTIME[63:32]  (read-only)
     // 0x1008: MTIMECMP[31:0]
     // 0x100C: MTIMECMP[63:32]
-    wire is_timer_addr = (cpu_dmem_addr[15:4] == 12'h100);  // 0x1000-0x100F
+    // Only low address bits are decoded (DMEM-relative), so exclude the PLIC
+    // window or e.g. a store to 0x0C201008 would hit MTIMECMP.
+    wire is_timer_addr = (cpu_dmem_addr[15:4] == 12'h100) && !cpu_is_plic_addr;  // 0x1000-0x100F
 
     // Timer read mux
     logic [31:0] timer_rdata;
     always_comb begin
         case (cpu_dmem_addr[3:2])
-            2'b00: timer_rdata = mtime[31:0];      // 0x1000: MTIME_LO
-            2'b01: timer_rdata = mtime[63:32];     // 0x1004: MTIME_HI
-            2'b10: timer_rdata = mtimecmp[31:0];   // 0x1008: MTIMECMP_LO
-            2'b11: timer_rdata = mtimecmp[63:32];  // 0x100C: MTIMECMP_HI
+            2'b00:   timer_rdata = mtime[31:0];  // 0x1000: MTIME_LO
+            2'b01:   timer_rdata = mtime[63:32];  // 0x1004: MTIME_HI
+            2'b10:   timer_rdata = mtimecmp[31:0];  // 0x1008: MTIMECMP_LO
+            2'b11:   timer_rdata = mtimecmp[63:32];  // 0x100C: MTIMECMP_HI
             default: timer_rdata = 32'b0;
         endcase
     end
@@ -1163,14 +1205,14 @@ module riscv_soc (
     plic_stub #(
         .BASE_ADDR(32'h0C000000)
     ) u_plic (
-        .clk    (clk),
-        .rst_n  (rst_n),
-        .addr   (cpu_dmem_addr),
-        .wdata  (cpu_dmem_wdata),
-        .we     (cpu_dmem_we && cpu_running),
-        .re     (mem_mem_read && mem_valid),
-        .rdata  (plic_rdata),
-        .hit    (plic_hit)
+        .clk  (clk),
+        .rst_n(rst_n),
+        .addr (cpu_dmem_addr),
+        .wdata(cpu_dmem_wdata),
+        .we   (cpu_dmem_we && cpu_running),
+        .re   (mem_mem_read && mem_valid),
+        .rdata(plic_rdata),
+        .hit  (plic_hit)
     );
 
     // Select between DMEM, timer, and PLIC reads
@@ -1184,12 +1226,12 @@ module riscv_soc (
 
     logic [31:0] wb_alu_result;
     logic [31:0] wb_load_data_raw;
-    logic [2:0]  wb_mem_op;
-    logic [1:0]  wb_addr_lo;
-    logic        wb_jump;
+    logic [2:0] wb_mem_op;
+    logic [1:0] wb_addr_lo;
+    logic wb_jump;
     logic [31:0] wb_pc_plus4;
-    logic        wb_sc_w;      // SC.W instruction
-    logic        wb_sc_fail;   // SC.W failed (1) or succeeded (0)
+    logic wb_sc_w;  // SC.W instruction
+    logic wb_sc_fail;  // SC.W failed (1) or succeeded (0)
 
     always_ff @(posedge clk) begin
         if (cpu_rst) begin
@@ -1199,7 +1241,7 @@ module riscv_soc (
             wb_jump      <= 1'b0;
             wb_ebreak    <= 1'b0;
             wb_sc_w      <= 1'b0;
-        end else if (cpu_running && !hazard_load_data) begin
+        end else if (cpu_running && !mem_hold) begin
             wb_alu_result    <= mem_alu_result;
             wb_load_data_raw <= mem_load_data_raw;
             wb_mem_op        <= mem_mem_op;
@@ -1227,26 +1269,25 @@ module riscv_soc (
     always_ff @(posedge clk) begin
         if (cpu_rst) begin
             // Reset CSRs
-            csr_mstatus  <= 32'b0;
-            csr_mie      <= 32'b0;
-            csr_mtvec    <= 32'b0;
+            csr_mstatus <= 32'b0;
+            csr_mie <= 32'b0;
+            csr_mtvec <= 32'b0;
             csr_mscratch <= 32'b0;
-            csr_mepc     <= 32'b0;
-            csr_mcause   <= 32'b0;
-            csr_mtval    <= 32'b0;
-            csr_mip      <= 32'b0;
-            csr_mcycle   <= 64'b0;
+            csr_mepc <= 32'b0;
+            csr_mcause <= 32'b0;
+            csr_mtval <= 32'b0;
+            csr_mip <= 32'b0;
+            csr_mcycle <= 64'b0;
             csr_minstret <= 64'b0;
-            mtime        <= 64'b0;
-            mtimecmp     <= 64'hFFFFFFFFFFFFFFFF;  // Start with max to prevent immediate interrupt
+            mtime <= 64'b0;
+            mtimecmp <= 64'hFFFFFFFFFFFFFFFF;  // Start with max to prevent immediate interrupt
             interrupt_taken <= 1'b0;
         end else if (cpu_running) begin
             // Increment cycle counter every cycle
             csr_mcycle <= csr_mcycle + 1;
 
             // Increment instruction counter when instruction retires
-            if (wb_valid)
-                csr_minstret <= csr_minstret + 1;
+            if (wb_valid) csr_minstret <= csr_minstret + 1;
 
             // Increment timer every cycle
             mtime <= mtime + 1;
@@ -1256,7 +1297,7 @@ module riscv_soc (
 
             // Handle interrupt
             interrupt_taken <= 1'b0;
-            if (timer_interrupt && !interrupt_taken && !ecall_trap) begin
+            if (timer_interrupt && !interrupt_taken && !ecall_trap && !pipe_busy) begin
                 // Take the interrupt: save state
                 csr_mepc <= interrupt_pc;
                 csr_mcause <= 32'h80000007;  // Timer interrupt
@@ -1275,7 +1316,7 @@ module riscv_soc (
 
             // Handle MRET instruction - detected in ID stage, acts immediately
             // MRET restores mstatus.MIE from mstatus.MPIE
-            if (id_valid && is_mret) begin
+            if (mret_take) begin
                 csr_mstatus[3] <= csr_mstatus[7];  // MIE = MPIE
                 csr_mstatus[7] <= 1'b1;  // MPIE = 1
             end
@@ -1284,18 +1325,18 @@ module riscv_soc (
             // Note: ecall_trap takes priority for MEPC to avoid race condition
             if (mem_valid && mem_csr_en) begin
                 case (mem_csr_addr)
-                    CSR_MSTATUS:  csr_mstatus  <= mem_csr_fwd_val;
-                    CSR_MIE:      csr_mie      <= mem_csr_fwd_val;
-                    CSR_MTVEC:    csr_mtvec    <= mem_csr_fwd_val;
+                    CSR_MSTATUS: csr_mstatus <= mem_csr_fwd_val;
+                    CSR_MIE: csr_mie <= mem_csr_fwd_val;
+                    CSR_MTVEC: csr_mtvec <= mem_csr_fwd_val;
                     CSR_MSCRATCH: csr_mscratch <= mem_csr_fwd_val;
-                    CSR_MEPC:     if (!ecall_trap) csr_mepc <= mem_csr_fwd_val;  // ECALL takes priority
-                    CSR_MCAUSE:   csr_mcause   <= mem_csr_fwd_val;
-                    CSR_MTVAL:    csr_mtval    <= mem_csr_fwd_val;
+                    CSR_MEPC: if (!ecall_trap) csr_mepc <= mem_csr_fwd_val;  // ECALL takes priority
+                    CSR_MCAUSE: csr_mcause <= mem_csr_fwd_val;
+                    CSR_MTVAL: csr_mtval <= mem_csr_fwd_val;
                     // MIP is mostly read-only, but allow clearing MTIP by software
-                    CSR_MIP:      csr_mip      <= mem_csr_fwd_val;
+                    CSR_MIP: csr_mip <= mem_csr_fwd_val;
                     // Performance counters - allow write to lower 32 bits
-                    CSR_MCYCLE:   csr_mcycle[31:0]   <= mem_csr_fwd_val;
-                    CSR_MCYCLEH:  csr_mcycle[63:32]  <= mem_csr_fwd_val;
+                    CSR_MCYCLE: csr_mcycle[31:0] <= mem_csr_fwd_val;
+                    CSR_MCYCLEH: csr_mcycle[63:32] <= mem_csr_fwd_val;
                     CSR_MINSTRET: csr_minstret[31:0] <= mem_csr_fwd_val;
                     CSR_MINSTRETH: csr_minstret[63:32] <= mem_csr_fwd_val;
                     default: ;  // Unknown CSR, ignore
@@ -1305,8 +1346,8 @@ module riscv_soc (
             // Memory-mapped timer writes
             if (mem_mem_write && mem_valid && is_timer_addr) begin
                 case (mem_alu_result[3:2])
-                    2'b10: mtimecmp[31:0]  <= store_data_shifted;  // 0x1008: MTIMECMP_LO
-                    2'b11: mtimecmp[63:32] <= store_data_shifted;  // 0x100C: MTIMECMP_HI
+                    2'b10:   mtimecmp[31:0] <= store_data_shifted;  // 0x1008: MTIMECMP_LO
+                    2'b11:   mtimecmp[63:32] <= store_data_shifted;  // 0x100C: MTIMECMP_HI
                     // 0x1000 and 0x1004 are read-only (mtime)
                     default: ;
                 endcase
@@ -1326,7 +1367,7 @@ module riscv_soc (
         case (wb_mem_op)
             3'b000: begin  // LB - load byte signed
                 case (wb_addr_lo)
-                    2'b00: wb_load_data = {{24{wb_load_data_raw[7]}},  wb_load_data_raw[7:0]};
+                    2'b00: wb_load_data = {{24{wb_load_data_raw[7]}}, wb_load_data_raw[7:0]};
                     2'b01: wb_load_data = {{24{wb_load_data_raw[15]}}, wb_load_data_raw[15:8]};
                     2'b10: wb_load_data = {{24{wb_load_data_raw[23]}}, wb_load_data_raw[23:16]};
                     2'b11: wb_load_data = {{24{wb_load_data_raw[31]}}, wb_load_data_raw[31:24]};
@@ -1363,7 +1404,7 @@ module riscv_soc (
     assign wb_rd_data = wb_jump     ? wb_pc_plus4 :
                         wb_mem_read ? wb_load_data :
                         wb_sc_w     ? {31'b0, wb_sc_fail} :  // SC.W returns 0 on success, 1 on fail
-                        wb_alu_result;
+        wb_alu_result;
 
     // =========================================================================
     // CPU Logger (logs CPU memory accesses for debug)
@@ -1385,13 +1426,13 @@ module riscv_soc (
     // CPU logger control register
     // Control bits: [0]=enable, [1]=clear (auto-clears), [2]=log_imem
     logic cpulog_enable;
-    logic cpulog_log_imem;    // When 0, only log DMEM accesses (default)
-    logic cpulog_clear_req;   // Request from host write
-    logic cpulog_clear;       // Actual clear signal (delayed by 1 cycle)
+    logic cpulog_log_imem;  // When 0, only log DMEM accesses (default)
+    logic cpulog_clear_req;  // Request from host write
+    logic cpulog_clear;  // Actual clear signal (delayed by 1 cycle)
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (~rst_n) begin
-            cpulog_enable <= 1'b1;    // Enabled by default
+            cpulog_enable <= 1'b1;  // Enabled by default
             cpulog_log_imem <= 1'b0;  // DMEM-only by default (avoids filling buffer with fetches)
             cpulog_clear_req <= 1'b0;
             cpulog_clear <= 1'b0;
@@ -1410,37 +1451,37 @@ module riscv_soc (
 
     wire [7:0]   cpu_log_idx = addr[11:4] - 8'd1;  // Entry 0 at 0x5010, entry 1 at 0x5020, ... entry 255 at 0x5FF0
     wire [127:0] cpu_log_entry;
-    wire [31:0]  cpu_log_count;
-    wire [31:0]  cpu_log_cycle;
+    wire [31:0] cpu_log_count;
+    wire [31:0] cpu_log_cycle;
 
     cpu_logger #(
         .LOG_DEPTH(256)
     ) u_cpu_logger (
-        .clk        (clk),
-        .rst_n      (rst_n),
+        .clk  (clk),
+        .rst_n(rst_n),
 
         // Control
-        .log_enable (cpulog_enable),
-        .log_clear  (cpulog_clear),
-        .log_imem   (cpulog_log_imem),
+        .log_enable(cpulog_enable),
+        .log_clear (cpulog_clear),
+        .log_imem  (cpulog_log_imem),
 
         // IMEM fetch
-        .imem_addr  (if_pc),
-        .imem_rdata (if_instr),
-        .imem_valid (cpu_running && !stall),
+        .imem_addr (if_pc),
+        .imem_rdata(if_instr),
+        .imem_valid(cpu_running && !stall),
 
         // DMEM access
-        .dmem_addr  (cpu_dmem_addr),
-        .dmem_wdata (cpu_dmem_wdata),
-        .dmem_rdata (cpu_dmem_rdata),
-        .dmem_wen   (cpu_dmem_we && cpu_running),
-        .dmem_ren   (mem_mem_read && mem_valid && cpu_running),
+        .dmem_addr (cpu_dmem_addr),
+        .dmem_wdata(cpu_dmem_wdata),
+        .dmem_rdata(cpu_dmem_rdata),
+        .dmem_wen  (cpu_dmem_we && cpu_running),
+        .dmem_ren  (mem_mem_read && mem_valid && cpu_running),
 
         // Log read interface
-        .log_idx    (cpu_log_idx),
-        .log_entry  (cpu_log_entry),
-        .log_count  (cpu_log_count),
-        .log_cycle  (cpu_log_cycle)
+        .log_idx  (cpu_log_idx),
+        .log_entry(cpu_log_entry),
+        .log_count(cpu_log_count),
+        .log_cycle(cpu_log_cycle)
     );
 
     // CPU logger read data mux
@@ -1449,9 +1490,9 @@ module riscv_soc (
         if (addr[7:4] == 4'h0) begin
             // Control registers at 0x5000-0x500F
             case (addr[3:2])
-                2'd0: cpu_logger_rdata = cpu_log_count;                                   // 0x5000
-                2'd1: cpu_logger_rdata = cpu_log_cycle;                                   // 0x5004
-                2'd2: cpu_logger_rdata = {29'b0, cpulog_log_imem, 1'b0, cpulog_enable};   // 0x5008
+                2'd0: cpu_logger_rdata = cpu_log_count;  // 0x5000
+                2'd1: cpu_logger_rdata = cpu_log_cycle;  // 0x5004
+                2'd2: cpu_logger_rdata = {29'b0, cpulog_log_imem, 1'b0, cpulog_enable};  // 0x5008
                 default: cpu_logger_rdata = 32'h0;
             endcase
         end else begin

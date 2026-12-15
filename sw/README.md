@@ -22,7 +22,11 @@ sw/
 
 ```bash
 ./build.sh examples/hello_sum.c
+./build_all.sh
 ```
+
+Uses the GNU RISC-V toolchain if installed, otherwise clang + ld.lld.
+Full reference: [docs/software.md](../docs/software.md).
 
 Output: `build/hello_sum.elf`
 
@@ -40,6 +44,9 @@ Output: `build/hello_sum.elf`
 | `fence_test.c` | FENCE/FENCE.I test |
 | `csr_test.c` | CSR read/write tests |
 | `atomic_test.c` | LR.W/SC.W atomic tests |
+| `trap_drain_test.c` | Precise traps around ECALL/MRET |
+| `plic_test.c` | PLIC stub behaviour and aliasing |
+| `zephyr_compat_test.c` | Zephyr prerequisites |
 
 ## Writing Programs
 

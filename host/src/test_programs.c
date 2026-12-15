@@ -1,116 +1,84 @@
-// Program Tests (sum, factorial)
+// Program Tests
 // ============================================================================
-// Loads and runs C programs compiled from sw/ directory.
-// Verifies results and shows CPU log.
+// Loads C programs built in sw/build/ (ELF), drives them over the virtual UART
+// and checks their output. Works on hardware and in co-simulation:
+//   ./bin/test_programs <pci_addr> <iommu_group>
+//   ./bin/test_programs sim 0
 // ============================================================================
 
 #include "riscv_common.h"
 
-static int test_sum(void) {
-  printf("=== Test: sum.c ===\n");
-  printf("Computes sum(1..10) = 55\n\n");
+typedef struct {
+    const char *elf;    // file name in sw/build/
+    const char *input;  // typed into the UART (space terminates a number)
+    const char *expect; // must appear in the output
+} program_test_t;
 
-  cpu_reset();
-  init_memory();
+static const program_test_t tests[] = {
+    {"sum.elf", "10 ", "Sum(1..10) = 55"},
+    {"factorial.elf", "5 ", "5! = 120"},
+    {"hello_sum.elf", "3 4 ", "3 + 4 = 7"},
+};
 
-  // Try to load sum.bin
-  const char *paths[] = {"../sw/sum.bin", "sw/sum.bin", "sum.bin", NULL};
-  int loaded = 0;
-  for (int i = 0; paths[i]; i++) {
-    if (load_program_file(paths[i]) > 0) {
-      loaded = 1;
-      break;
+static int find_elf(const char *name, char *path, size_t len) {
+    const char *dirs[] = {"../sw/build", "sw/build", ".", NULL};
+    for (int i = 0; dirs[i]; i++) {
+        snprintf(path, len, "%s/%s", dirs[i], name);
+        if (access(path, R_OK) == 0)
+            return 0;
     }
-  }
-
-  if (!loaded) {
-    printf("  ERROR: sum.bin not found. Build with: cd sw && ./build.sh sum.c\n");
-    return 0;
-  }
-
-  cpu_run();
-  usleep(10000); // sum.c uses while(1), not EBREAK
-  cpu_stop();
-
-  // Check results
-  printf("\nDMEM results:\n");
-  printf("  [0] sum(1..10) = %d (expected 55)\n", read_dmem(0));
-  printf("  [1] input      = %d (expected 10)\n", read_dmem(1));
-  printf("  [2] marker     = 0x%X (expected 0xDEAD)\n", read_dmem(2));
-  printf("  [3] sum + 5    = %d (expected 60)\n", read_dmem(3));
-  printf("  [4] sum - 5    = %d (expected 50)\n", read_dmem(4));
-  printf("  [5] sum >> 1   = %d (expected 27)\n", read_dmem(5));
-  printf("  [6] sum << 2   = %d (expected 220)\n", read_dmem(6));
-
-  uint32_t count = cpulog_get_count();
-  printf("\nCPU Log (%u entries, showing first 64):\n", count);
-  cpulog_dump(64);
-
-  printf("\n");
-  print_perf_counters();
-
-  int pass = (read_dmem(0) == 55);
-  printf("=== %s ===\n\n", pass ? "PASS" : "FAIL");
-  return pass;
+    return -1;
 }
 
-static int test_factorial(void) {
-  printf("=== Test: factorial.c ===\n");
-  printf("Computes factorial(5) = 120\n\n");
+static int run_program(const program_test_t *t) {
+    char path[256];
+    char out[2048];
 
-  cpu_reset();
-  init_memory();
-
-  // Try to load factorial.bin
-  const char *paths[] = {"../sw/factorial.bin", "sw/factorial.bin",
-                         "factorial.bin", NULL};
-  int loaded = 0;
-  for (int i = 0; paths[i]; i++) {
-    if (load_program_file(paths[i]) > 0) {
-      loaded = 1;
-      break;
+    printf("=== Test: %s (input \"%s\") ===\n", t->elf, t->input);
+    if (find_elf(t->elf, path, sizeof(path)) < 0) {
+        printf("  ERROR: %s not found. Build with: cd sw && ./build_all.sh\n", t->elf);
+        return 0;
     }
-  }
 
-  if (!loaded) {
-    printf("  ERROR: factorial.bin not found. Build with: cd sw && ./build.sh "
-           "factorial.c\n");
-    return 0;
-  }
+    cpu_stop();
+    cpu_reset();
+    if (load_elf_file(path) < 0)
+        return 0;
+    uart_reset();
+    cpu_run();
 
-  cpu_run();
-  usleep(10000);
-  cpu_stop();
+    uart_send(t->input);
+    int n = uart_read_until(out, sizeof(out), "===END===", 2000);
+    cpu_stop();
 
-  // Check result (factorial stores result in dmem[0])
-  uint32_t result = read_dmem(0);
-  printf("\nDMEM[0] = %d (expected 120 for 5!)\n", result);
-
-  uint32_t count = cpulog_get_count();
-  printf("\nCPU Log (%u entries, showing first 64):\n", count);
-  cpulog_dump(64);
-
-  printf("\n");
-  print_perf_counters();
-
-  int pass = (result == 120);
-  printf("=== %s ===\n\n", pass ? "PASS" : "FAIL");
-  return pass;
+    printf("  --- UART output ---\n%s\n  -------------------\n", out);
+    int pass = n >= 0 && strstr(out, t->expect) != NULL;
+    if (!pass)
+        printf("  expected \"%s\"%s\n", t->expect, n < 0 ? " (timed out, no ===END===)" : "");
+    print_perf_counters();
+    printf("=== %s ===\n\n", pass ? "PASS" : "FAIL");
+    return pass;
 }
 
 int main(int argc, char *argv[]) {
-  if (common_init(argc, argv, "Program Tests") < 0)
-    return 1;
+    if (common_init(argc, argv, "Program Tests") < 0)
+        return 1;
 
-  int sum_pass = test_sum();
-  int fact_pass = test_factorial();
+    int n = sizeof(tests) / sizeof(tests[0]);
+    int passed = 0;
+    int result[sizeof(tests) / sizeof(tests[0])];
+    for (int i = 0; i < n; i++) {
+        result[i] = run_program(&tests[i]);
+        passed += result[i];
+    }
 
-  printf("================================================================================\n");
-  printf("Summary:\n");
-  printf("  sum.c:       %s\n", sum_pass ? "PASS" : "FAIL");
-  printf("  factorial.c: %s\n", fact_pass ? "PASS" : "FAIL");
-  printf("================================================================================\n");
+    printf("================================================================================\n");
+    printf("Summary:\n");
+    for (int i = 0; i < n; i++)
+        printf("  %-16s %s\n", tests[i].elf, result[i] ? "PASS" : "FAIL");
+    printf("  %d/%d passed\n", passed, n);
+    printf("================================================================================\n");
 
-  common_cleanup();
-  return (sum_pass && fact_pass) ? 0 : 1;
+    common_cleanup();
+    return passed == n ? 0 : 1;
 }

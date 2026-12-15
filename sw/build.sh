@@ -3,20 +3,40 @@
 
 set -e
 
-# RISC-V toolchain - try multiple locations
+# RISC-V toolchain - GNU toolchain if present, otherwise LLVM (clang + ld.lld)
+TOOLCHAIN_KIND=gnu
 if [ -d "/opt/ALTERA/quartuspro/25.3.1/riscfree/toolchain/riscv32-unknown-elf/bin" ]; then
     TOOLCHAIN=/opt/ALTERA/quartuspro/25.3.1/riscfree/toolchain/riscv32-unknown-elf/bin
     CROSS=riscv32-unknown-elf-
+    export PATH=$TOOLCHAIN:$PATH
 elif [ -d "$HOME/riscv-tools/bin" ]; then
     TOOLCHAIN=$HOME/riscv-tools/bin
     CROSS=riscv64-unknown-elf-
+    export PATH=$TOOLCHAIN:$PATH
+elif command -v clang &> /dev/null && command -v ld.lld &> /dev/null &&
+    clang --print-targets 2>/dev/null | grep -q riscv32; then
+    TOOLCHAIN_KIND=llvm
 else
-    echo "Error: No RISC-V toolchain found"
+    echo "Error: No RISC-V toolchain found (need GNU riscv*-elf-gcc, or clang with riscv32 + ld.lld)"
     exit 1
 fi
-export PATH=$TOOLCHAIN:$PATH
-CFLAGS="-march=rv32ima -mabi=ilp32 -O2 -nostdlib -nostartfiles -ffreestanding -Ilib"
+
+CFLAGS="-march=rv32ima -mabi=ilp32 -O2 -nostdlib -ffreestanding -Ilib"
 LDFLAGS="-T src/link.ld -nostdlib"
+
+if [ "$TOOLCHAIN_KIND" = llvm ]; then
+    CC="clang --target=riscv32-unknown-elf"
+    CFLAGS="$CFLAGS -Wno-unused-command-line-argument"
+    link() { ld.lld -T src/link.ld -nostdlib "$@"; }
+    OBJDUMP=llvm-objdump
+    SIZE=llvm-size
+else
+    CC="${CROSS}gcc"
+    CFLAGS="$CFLAGS -nostartfiles"
+    link() { ${CC} $CFLAGS $LDFLAGS "$@"; }
+    OBJDUMP=${CROSS}objdump
+    SIZE=${CROSS}size
+fi
 
 if [ $# -lt 1 ]; then
     echo "Usage: $0 <source.c>"
@@ -33,20 +53,20 @@ echo "=== Building $NAME ==="
 mkdir -p build
 
 # Compile startup
-${CROSS}gcc $CFLAGS -c src/start.S -o build/start.o
+$CC $CFLAGS -c src/start.S -o build/start.o
 
 # Compile source
-${CROSS}gcc $CFLAGS -c "$SRC" -o build/${NAME}.o
+$CC $CFLAGS -c "$SRC" -o build/${NAME}.o
 
 # Link
-${CROSS}gcc $CFLAGS $LDFLAGS build/start.o build/${NAME}.o -o build/${NAME}.elf
+link build/start.o build/${NAME}.o -o build/${NAME}.elf
 
 # Disassemble
-${CROSS}objdump -d build/${NAME}.elf > build/${NAME}.dis
+$OBJDUMP -d build/${NAME}.elf > build/${NAME}.dis
 
 # Size
 echo ""
-${CROSS}size build/${NAME}.elf
+$SIZE build/${NAME}.elf
 
 echo ""
 echo "=== Build complete ==="

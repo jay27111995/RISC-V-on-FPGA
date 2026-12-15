@@ -10,17 +10,14 @@
 #include <termios.h>
 #include <unistd.h>
 
-// TX circular buffer (CPU writes, Host reads)
-#define TX_BUF   (0x100 / 4)
-#define TX_HEAD  (0x140 / 4)
-#define TX_TAIL  (0x144 / 4)
-
-// RX circular buffer (Host writes, CPU reads)
-#define RX_BUF   (0x200 / 4)
-#define RX_HEAD  (0x240 / 4)
-#define RX_TAIL  (0x244 / 4)
-
-#define BUF_MASK 15
+// Ring buffer layout comes from riscv_lib.h (UART_*)
+#define TX_BUF UART_TX_BUF
+#define TX_HEAD UART_TX_HEAD
+#define TX_TAIL UART_TX_TAIL
+#define RX_BUF UART_RX_BUF
+#define RX_HEAD UART_RX_HEAD
+#define RX_TAIL UART_RX_TAIL
+#define BUF_MASK UART_BUF_MASK
 
 static struct termios orig_termios;
 
@@ -60,43 +57,51 @@ int main(int argc, char *argv[]) {
 
     // Start CPU
     cpu_run();
-    
+
     // Debug: wait and check TX pointers
     usleep(100000);
     printf("TX_HEAD=%u TX_TAIL=%u\n", read_dmem(TX_HEAD), read_dmem(TX_TAIL));
-    
-    raw_mode();
+
+    int interactive = isatty(STDIN_FILENO);
+    if (interactive)
+        raw_mode();
 
     while (1) {
         // Check CPU TX (read from circular buffer)
         unsigned int tx_head = read_dmem(TX_HEAD);
         unsigned int tx_tail = read_dmem(TX_TAIL);
-        
-        if (tx_tail != tx_head) {
+
+        // Drain everything the CPU has queued
+        while (tx_tail != tx_head) {
             unsigned int word = read_dmem(TX_BUF + tx_tail);
             char c = word & 0xFF;
-            putchar(c); fflush(stdout);
-            fflush(stdout);
+            putchar(c);
             tx_tail = (tx_tail + 1) & BUF_MASK;
             write_dmem(TX_TAIL, tx_tail);
         }
+        fflush(stdout);
 
         // Check keyboard
         struct pollfd pfd = {STDIN_FILENO, POLLIN, 0};
         if (poll(&pfd, 1, 1) > 0) {
             char c;
             if (read(STDIN_FILENO, &c, 1) == 1) {
-                if (c == 3) break;  // Ctrl-C
+                if (c == 3)
+                    break; // Ctrl-C
 
                 if (c >= 32 && c <= 126) {
-                    putchar(c);
-                    fflush(stdout);
+                    // Local echo for interactive use only; piped input
+                    // (test runners) sees just what the CPU prints.
+                    if (interactive) {
+                        putchar(c);
+                        fflush(stdout);
+                    }
 
                     // Write to RX circular buffer
                     unsigned int rx_head = read_dmem(RX_HEAD);
                     unsigned int rx_next = (rx_head + 1) & BUF_MASK;
                     unsigned int rx_tail = read_dmem(RX_TAIL);
-                    
+
                     if (rx_next != rx_tail) {
                         write_dmem(RX_BUF + rx_head, c);
                         write_dmem(RX_HEAD, rx_next);

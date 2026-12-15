@@ -21,14 +21,14 @@
 // ============================================================================
 
 module bus_sniffer #(
-    parameter LOG_DEPTH = 32   // Number of transactions to log (power of 2)
+    parameter LOG_DEPTH = 32  // Number of transactions to log (power of 2)
 ) (
-    input  logic        clk,
-    input  logic        rst_n,
+    input logic clk,
+    input logic rst_n,
 
     // Control
-    input  logic        log_enable,    // Enable logging
-    input  logic        log_clear,     // Clear log (pulse)
+    input logic log_enable,  // Enable logging
+    input logic log_clear,   // Clear log (pulse)
 
     // Upstream interface (from master)
     input  logic [19:0] in_addr,
@@ -45,10 +45,10 @@ module bus_sniffer #(
     input  logic [31:0] in_rdata,
 
     // Log read interface
-    input  logic [3:0]  log_idx,       // Which log entry to read (0 = newest)
-    output logic [127:0] log_entry,    // Log entry data
-    output logic [31:0] log_count,     // Total transactions logged
-    output logic [31:0] log_cycle      // Current cycle count (lower 32 bits)
+    input  logic [  3:0] log_idx,    // Which log entry to read (0 = newest)
+    output logic [127:0] log_entry,  // Log entry data
+    output logic [ 31:0] log_count,  // Total transactions logged
+    output logic [ 31:0] log_cycle   // Current cycle count (lower 32 bits)
 );
 
     // =========================================================================
@@ -68,10 +68,8 @@ module bus_sniffer #(
     logic [63:0] cycle_cnt;
 
     always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n)
-            cycle_cnt <= 64'h0;
-        else
-            cycle_cnt <= cycle_cnt + 1;
+        if (!rst_n) cycle_cnt <= 64'h0;
+        else cycle_cnt <= cycle_cnt + 1;
     end
 
     assign log_cycle = cycle_cnt[31:0];
@@ -87,18 +85,18 @@ module bus_sniffer #(
     // don't happen in the same cycle.
 
     // Circular buffer
-    logic [127:0] log_mem [0:LOG_DEPTH-1];
+    logic [                127:0] log_mem       [0:LOG_DEPTH-1];
     logic [$clog2(LOG_DEPTH)-1:0] log_wr_ptr;
-    logic [31:0] trans_count;
+    logic [                 31:0] trans_count;
 
     // Pipeline registers (Stage 1 → Stage 2)
-    logic [127:0] entry_reg;
-    logic         write_pending;
+    logic [                127:0] entry_reg;
+    logic                         write_pending;
 
     // Read tracking (for capturing read data 1 cycle later)
-    logic        pending_read;
-    logic [19:0] pending_addr;
-    logic [63:0] pending_time;
+    logic                         pending_read;
+    logic [                 19:0] pending_addr;
+    logic [                 63:0] pending_time;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -137,11 +135,11 @@ module bus_sniffer #(
             // Write transaction: capture immediately
             if (in_wen && log_enable) begin
                 entry_reg <= {
-                    in_wdata,               // [127:96] - write data
-                    cycle_cnt,              // [95:32]  - timestamp
-                    12'h0,                  // [31:20]  - reserved
-                    in_addr[19:1],          // [19:1]   - address
-                    1'b1                    // [0]      - type=write
+                    in_wdata,  // [127:96] - write data
+                    cycle_cnt,  // [95:32]  - timestamp
+                    12'h0,  // [31:20]  - reserved
+                    in_addr[19:1],  // [19:1]   - address
+                    1'b1  // [0]      - type=write
                 };
                 write_pending <= 1'b1;
             end
@@ -150,11 +148,11 @@ module bus_sniffer #(
             if (pending_read) begin
                 pending_read <= 1'b0;
                 entry_reg <= {
-                    in_rdata,               // [127:96] - read data
-                    pending_time,           // [95:32]  - timestamp (from request time)
-                    12'h0,                  // [31:20]  - reserved
-                    pending_addr[19:1],     // [19:1]   - address
-                    1'b0                    // [0]      - type=read
+                    in_rdata,  // [127:96] - read data
+                    pending_time,  // [95:32]  - timestamp (from request time)
+                    12'h0,  // [31:20]  - reserved
+                    pending_addr[19:1],  // [19:1]   - address
+                    1'b0  // [0]      - type=read
                 };
                 write_pending <= 1'b1;
             end

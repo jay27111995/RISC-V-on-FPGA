@@ -5,10 +5,10 @@
 #define DMEM_BASE     0x10000000
 #define TX_BUF    ((volatile int*)(DMEM_BASE + 0x100))
 #define TX_HEAD   ((volatile int*)(DMEM_BASE + 0x140))
-#define TX_TAIL   ((volatile int*)(DMEM_BASE + 0x144))
+#define TX_TAIL   ((volatile int*)(DMEM_BASE + 0x148))
 #define RX_BUF    ((volatile int*)(DMEM_BASE + 0x200))
 #define RX_HEAD   ((volatile int*)(DMEM_BASE + 0x240))
-#define RX_TAIL   ((volatile int*)(DMEM_BASE + 0x244))
+#define RX_TAIL   ((volatile int*)(DMEM_BASE + 0x248))
 
 static inline void putchar(char c) {
     int head = *TX_HEAD;

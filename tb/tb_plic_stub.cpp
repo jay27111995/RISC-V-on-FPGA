@@ -24,8 +24,8 @@
 #define BASE_ADDR 0x0C000000
 
 class PlicTestbench {
-public:
-    Vplic_stub* dut;
+  public:
+    Vplic_stub *dut;
     uint64_t sim_time;
 
     PlicTestbench() {
@@ -47,9 +47,7 @@ public:
         tick();
     }
 
-    ~PlicTestbench() {
-        delete dut;
-    }
+    ~PlicTestbench() { delete dut; }
 
     void tick() {
         dut->clk = 0;
@@ -79,12 +77,10 @@ public:
         return dut->rdata;
     }
 
-    bool get_hit() {
-        return dut->hit;
-    }
+    bool get_hit() { return dut->hit; }
 };
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
 
     PlicTestbench tb;
@@ -105,22 +101,22 @@ int main(int argc, char** argv) {
     struct {
         uint32_t addr;
         bool expect_hit;
-        const char* desc;
+        const char *desc;
     } hit_tests[] = {
-        {0x0C000000, true,  "PLIC base (priority[0])"},
-        {0x0C000004, true,  "PLIC priority[1]"},
-        {0x0C001000, true,  "PLIC pending[0]"},
-        {0x0C002000, true,  "PLIC enable[0]"},
-        {0x0C200000, true,  "PLIC threshold (ctx 0)"},
-        {0x0C200004, true,  "PLIC claim (ctx 0)"},
-        {0x0C3FFFFF, true,  "PLIC upper addr (within 4MB range)"},
+        {0x0C000000, true, "PLIC base (priority[0])"},
+        {0x0C000004, true, "PLIC priority[1]"},
+        {0x0C001000, true, "PLIC pending[0]"},
+        {0x0C002000, true, "PLIC enable[0]"},
+        {0x0C200000, true, "PLIC threshold (ctx 0)"},
+        {0x0C200004, true, "PLIC claim (ctx 0)"},
+        {0x0C3FFFFF, true, "PLIC upper addr (within 4MB range)"},
         {0x0BFFFFFF, false, "Below PLIC range"},
         {0x10000000, false, "Above PLIC range"},
         {0x00000000, false, "Address 0"},
         {0x10001000, false, "Timer address"},
     };
 
-    for (auto& test : hit_tests) {
+    for (auto &test : hit_tests) {
         tb.dut->addr = test.addr;
         tb.dut->re = 1;
         tb.dut->we = 0;
@@ -129,12 +125,11 @@ int main(int argc, char** argv) {
         tb.dut->re = 0;
 
         if (hit != test.expect_hit) {
-            printf("  FAIL: %s (0x%08X) - expected hit=%d, got %d\n",
-                   test.desc, test.addr, test.expect_hit, hit);
+            printf("  FAIL: %s (0x%08X) - expected hit=%d, got %d\n", test.desc, test.addr,
+                   test.expect_hit, hit);
             errors++;
         } else {
-            printf("  PASS: %s (0x%08X) hit=%d\n",
-                   test.desc, test.addr, hit);
+            printf("  PASS: %s (0x%08X) hit=%d\n", test.desc, test.addr, hit);
         }
     }
 
@@ -144,19 +139,18 @@ int main(int argc, char** argv) {
     printf("\n=== Test 2: Read returns 0 ===\n");
 
     uint32_t read_addrs[] = {
-        BASE_ADDR + 0x000000,  // Priority[0]
-        BASE_ADDR + 0x000004,  // Priority[1]
-        BASE_ADDR + 0x001000,  // Pending[0]
-        BASE_ADDR + 0x002000,  // Enable[0]
-        BASE_ADDR + 0x200000,  // Threshold
-        BASE_ADDR + 0x200004,  // Claim
+        BASE_ADDR + 0x000000, // Priority[0]
+        BASE_ADDR + 0x000004, // Priority[1]
+        BASE_ADDR + 0x001000, // Pending[0]
+        BASE_ADDR + 0x002000, // Enable[0]
+        BASE_ADDR + 0x200000, // Threshold
+        BASE_ADDR + 0x200004, // Claim
     };
 
     for (uint32_t addr : read_addrs) {
         uint32_t data = tb.read(addr);
         if (data != 0) {
-            printf("  FAIL: Read 0x%08X returned 0x%08X, expected 0\n",
-                   addr, data);
+            printf("  FAIL: Read 0x%08X returned 0x%08X, expected 0\n", addr, data);
             errors++;
         } else {
             printf("  PASS: Read 0x%08X = 0x%08X\n", addr, data);
@@ -171,7 +165,7 @@ int main(int argc, char** argv) {
     struct {
         uint32_t addr;
         uint32_t data;
-        const char* desc;
+        const char *desc;
     } write_tests[] = {
         {BASE_ADDR + 0x000004, 0x00000007, "Set priority[1] = 7"},
         {BASE_ADDR + 0x002000, 0xFFFFFFFF, "Enable all IRQs"},
@@ -179,22 +173,20 @@ int main(int argc, char** argv) {
         {BASE_ADDR + 0x200004, 0x00000001, "Complete IRQ 1"},
     };
 
-    for (auto& test : write_tests) {
+    for (auto &test : write_tests) {
         tb.write(test.addr, test.data);
         printf("  PASS: %s\n", test.desc);
     }
 
     // Verify reads still return 0 after writes (stub ignores writes)
     printf("\n=== Test 4: Reads still return 0 after writes ===\n");
-    for (auto& test : write_tests) {
+    for (auto &test : write_tests) {
         uint32_t data = tb.read(test.addr);
         if (data != 0) {
-            printf("  FAIL: Read 0x%08X returned 0x%08X after write\n",
-                   test.addr, data);
+            printf("  FAIL: Read 0x%08X returned 0x%08X after write\n", test.addr, data);
             errors++;
         } else {
-            printf("  PASS: Read 0x%08X = 0 (write ignored as expected)\n",
-                   test.addr);
+            printf("  PASS: Read 0x%08X = 0 (write ignored as expected)\n", test.addr);
         }
     }
 

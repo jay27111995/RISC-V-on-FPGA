@@ -15,18 +15,18 @@
 // ============================================================================
 
 module divider (
-    input  logic        clk,
-    input  logic        rst_n,
+    input logic clk,
+    input logic rst_n,
 
     // Control
-    input  logic        start,      // Start division (1 cycle pulse)
-    input  logic        is_signed,  // Signed operation?
-    output logic        busy,       // Division in progress
-    output logic        done,       // Result ready (1 cycle pulse)
+    input  logic start,      // Start division (1 cycle pulse)
+    input  logic is_signed,  // Signed operation?
+    output logic busy,       // Division in progress
+    output logic done,       // Result ready (1 cycle pulse)
 
     // Operands (sampled on start)
-    input  logic [31:0] dividend,
-    input  logic [31:0] divisor,
+    input logic [31:0] dividend,
+    input logic [31:0] divisor,
 
     // Results (valid from done until next start)
     output logic [31:0] quotient,
@@ -43,19 +43,19 @@ module divider (
     state_t state, state_next;
 
     // Working registers
-    logic [5:0]  count;          // Iteration counter (0-31)
-    logic [31:0] quot;           // Quotient being built
-    logic [31:0] rem;            // Remainder (partial dividend)
-    logic [31:0] divisor_reg;    // Stored divisor (absolute value)
-    logic [31:0] dividend_reg;   // Stored dividend for shift-in
-    logic        neg_quot;       // Negate quotient at end?
-    logic        neg_rem;        // Negate remainder at end?
+    logic [ 5:0] count;  // Iteration counter (0-31)
+    logic [31:0] quot;  // Quotient being built
+    logic [31:0] rem;  // Remainder (partial dividend)
+    logic [31:0] divisor_reg;  // Stored divisor (absolute value)
+    logic [31:0] dividend_reg;  // Stored dividend for shift-in
+    logic        neg_quot;  // Negate quotient at end?
+    logic        neg_rem;  // Negate remainder at end?
 
     assign busy = (state == S_RUNNING);
 
     // Absolute value helpers
     wire [31:0] abs_dividend = (is_signed && dividend[31]) ? (~dividend + 1'b1) : dividend;
-    wire [31:0] abs_divisor  = (is_signed && divisor[31])  ? (~divisor  + 1'b1) : divisor;
+    wire [31:0] abs_divisor = (is_signed && divisor[31]) ? (~divisor + 1'b1) : divisor;
 
     // State machine - combinational
     always_comb begin
@@ -110,9 +110,9 @@ module divider (
                             divisor_reg  <= abs_divisor;
                             dividend_reg <= abs_dividend;
                             // For signed: quotient negative if signs differ
-                            neg_quot <= is_signed && (dividend[31] ^ divisor[31]);
+                            neg_quot     <= is_signed && (dividend[31] ^ divisor[31]);
                             // Remainder has same sign as dividend
-                            neg_rem  <= is_signed && dividend[31];
+                            neg_rem      <= is_signed && dividend[31];
                         end
                     end
                 end
@@ -131,7 +131,7 @@ module divider (
                     logic        sub_ok;
 
                     // Shift remainder left and bring in next dividend bit
-                    rem_shifted = {rem[30:0], dividend_reg[31 - count[4:0]]};
+                    rem_shifted = {rem[30:0], dividend_reg[31-count[4:0]]};
 
                     // Try to subtract divisor
                     sub_result = {1'b0, rem_shifted} - {1'b0, divisor_reg};
@@ -139,11 +139,11 @@ module divider (
 
                     if (sub_ok) begin
                         // Subtraction succeeded - keep result
-                        rem <= sub_result[31:0];
+                        rem  <= sub_result[31:0];
                         quot <= {quot[30:0], 1'b1};
                     end else begin
                         // Subtraction failed - restore (keep shifted value)
-                        rem <= rem_shifted;
+                        rem  <= rem_shifted;
                         quot <= {quot[30:0], 1'b0};
                     end
 
@@ -164,7 +164,7 @@ module divider (
                         end
 
                         quotient  <= neg_quot ? (~final_quot + 1'b1) : final_quot;
-                        remainder <= neg_rem  ? (~final_rem  + 1'b1) : final_rem;
+                        remainder <= neg_rem ? (~final_rem + 1'b1) : final_rem;
                         done      <= 1'b1;
                     end
                 end

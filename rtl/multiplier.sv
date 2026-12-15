@@ -11,28 +11,28 @@
 // ============================================================================
 
 module multiplier (
-    input  logic        clk,
-    input  logic        rst_n,
+    input logic clk,
+    input logic rst_n,
 
     // Control
-    input  logic        start,      // Start multiply (1 cycle pulse)
-    input  logic [1:0]  mul_op,     // 00=MUL, 01=MULH, 10=MULHSU, 11=MULHU
-    output logic        busy,       // Multiply in progress
-    output logic        done,       // Result ready (1 cycle pulse)
+    input  logic       start,   // Start multiply (1 cycle pulse)
+    input  logic [1:0] mul_op,  // 00=MUL, 01=MULH, 10=MULHSU, 11=MULHU
+    output logic       busy,    // Multiply in progress
+    output logic       done,    // Result ready (1 cycle pulse)
 
     // Operands (active when start=1)
-    input  logic [31:0] a,
-    input  logic [31:0] b,
+    input logic [31:0] a,
+    input logic [31:0] b,
 
     // Result (valid when done=1, active until next start)
     output logic [31:0] result
 );
 
     // Pipeline registers
-    logic        stage1_valid;
-    logic [1:0]  stage1_op;
-    logic [32:0] stage1_a;   // 33-bit for signed extension
-    logic [32:0] stage1_b;   // 33-bit for signed extension
+    logic               stage1_valid;
+    logic        [ 1:0] stage1_op;
+    logic        [32:0] stage1_a;  // 33-bit for signed extension
+    logic        [32:0] stage1_b;  // 33-bit for signed extension
 
     // Multiply result
     logic signed [65:0] mul_result;  // 66-bit to handle signed 33x33
@@ -69,12 +69,12 @@ module multiplier (
                     2'b10:  // MULHSU
                     begin
                         stage1_a <= {a[31], a};  // Sign extend a
-                        stage1_b <= {1'b0, b};   // Zero extend b
+                        stage1_b <= {1'b0, b};  // Zero extend b
                     end
                     2'b11:  // MULHU
                     begin
-                        stage1_a <= {1'b0, a};   // Zero extend a
-                        stage1_b <= {1'b0, b};   // Zero extend b
+                        stage1_a <= {1'b0, a};  // Zero extend a
+                        stage1_b <= {1'b0, b};  // Zero extend b
                     end
                 endcase
             end else if (stage1_valid) begin
