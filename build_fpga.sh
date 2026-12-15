@@ -19,10 +19,34 @@ revid=$1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 
+# Quartus tools must be on PATH (e.g. via ~/.bashrc)
+for tool in quartus_sh qsys-script qsys-generate; do
+  if ! command -v "$tool" &> /dev/null; then
+    echo "Error: $tool not found. Load the Quartus Pro environment first."
+    exit 1
+  fi
+done
+
+# Install root of the Quartus being used (parent of .../quartus).
+# pcie_ed.tcl references example-design RTL (rst_ctrl.sv, fim_resync.sv) by
+# absolute path from the machine it was generated on; point it at this install.
+QUARTUS_BIN_DIR="$(dirname "$(readlink -f "$(command -v quartus_sh)")")"
+QUARTUS_INSTALL="${QUARTUS_ROOTDIR:-$(dirname "$QUARTUS_BIN_DIR")}"
+QUARTUS_INSTALL="$(dirname "$QUARTUS_INSTALL")"
+TCL_QUARTUS_INSTALL=/proj/tools_altera/installs/quartus/25.3.0.109
+ED_RTL="${QUARTUS_INSTALL}/ip/altera/subsystems/intel_pcie_ss_axi/ed/rtl"
+for f in rst_ctrl.sv fim_resync.sv; do
+  if [ ! -f "${ED_RTL}/${f}" ]; then
+    echo "Error: ${ED_RTL}/${f} not found (Quartus install: ${QUARTUS_INSTALL})"
+    exit 1
+  fi
+done
+
 echo "=========================================="
 echo "RISC-V on FPGA Build"
 echo "Revision ID: ${revid}"
 echo "Build dir: ${BUILD_DIR}"
+echo "Quartus: ${QUARTUS_INSTALL}"
 echo "=========================================="
 
 # Step 1: Setup build directory and copy RTL files
@@ -38,6 +62,7 @@ cd "${BUILD_DIR}"
 echo "[Step 2/4] Generating Qsys..."
 rm -f pcie_ed.qsf
 sed -i "s/__REVID__/${revid}/" pcie_ed.tcl
+sed -i "s|${TCL_QUARTUS_INSTALL}|${QUARTUS_INSTALL}|g" pcie_ed.tcl
 qsys-script --script=pcie_ed.tcl --export pcie_ed.qsys
 if [ ! -f pcie_ed.qsys ]; then
   echo "Error: pcie_ed.qsys was not generated"
