@@ -84,11 +84,11 @@ host/bin/uart_console sim 0
 
 | Extension | Instructions | Status |
 |-----------|--------------|--------|
-| RV32I | ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT(U), loads/stores (B/H/W), branches, JAL(R), LUI, AUIPC | ✅ |
-| M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | ✅ |
-| A | LR.W, SC.W | ✅ |
-| Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | ✅ |
-| Machine mode | ECALL, EBREAK, MRET, WFI, FENCE, FENCE.I | ✅ |
+| RV32I | ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT(U), loads/stores (B/H/W), branches, JAL(R), LUI, AUIPC | Done |
+| M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | Done |
+| A | LR.W, SC.W | Done |
+| Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | Done |
+| Machine mode | ECALL, EBREAK, MRET, WFI, FENCE, FENCE.I | Done |
 
 ## Specs
 
@@ -105,8 +105,8 @@ host/bin/uart_console sim 0
 
 | Suite | Result |
 |-------|--------|
-| Unit benches (`tb/run_unit_tests.sh`) | 13/13 PASS |
-| Co-simulation (`run_tests.py --sim`) | 26/26 PASS |
+| Unit benches (`tb/run_unit_tests.sh`) | 14/14 PASS |
+| Co-simulation (`run_tests.py --sim`) | 32/32 PASS (incl. 6 Zephyr test apps) |
 | Hardware (0x06) | 25/25 PASS, Zephyr boots (see CHANGELOG) |
 
 ## TODO

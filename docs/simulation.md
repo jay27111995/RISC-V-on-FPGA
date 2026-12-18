@@ -156,7 +156,7 @@ Host programs pass when they exit with 0.
 ## Unit Testbenches (`tb/run_unit_tests.sh`)
 
 ```bash
-tb/run_unit_tests.sh            # all 13
+tb/run_unit_tests.sh            # all 14
 tb/run_unit_tests.sh tb_dmem    # one
 tb/run_unit_tests.sh -v ...     # print each bench's log
 ```
@@ -172,12 +172,28 @@ tb/run_unit_tests.sh -v ...     # print each bench's log
 | tb_pipeline                 | riscv_soc    | Hazards and forwarding                   |
 | tb_csr_test                 | riscv_soc    | Runs `sw/build/csr_test.elf` with an in-bench UART |
 | tb_atomic, tb_atomic_comprehensive | riscv_soc | LR/SC                               |
+| tb_store_load_hostwr        | riscv_soc    | Store→load while the host writes DMEM (load-wait regression) |
 | tb_rv32im_comprehensive     | riscv_soc    | Full RV32IM instruction coverage         |
 | tb_axi_core                 | axi_core_hw  | AXI-Lite path, UART program              |
 | tb_host_sim                 | axi_core_hw  | `riscv_tests.h` programs via AXI         |
 
 Each bench builds into `tb/obj_dir_<bench>/`, with logs in
 `tb/obj_dir_<bench>.{build,run}.log`.
+
+## In-Simulation Pipeline Trace
+
+For timing-sensitive bugs that disappear when the host polls more, build a
+trace server. It records the last 4096 cycles of key CPU signals and writes
+them to a file when the PC returns below 0x1000 after having run at
+0x1000_xxxx (an unexpected jump to the boot stub). The trap condition and the
+sampled signals are in `trace_sample()` in `tb/sim_server.cpp`.
+
+```bash
+(cd tb && TRACE=1 OUT=sim_server_trace ./build_sim_server.sh)
+SIM_SERVER=$PWD/tb/sim_server_trace ./run_tests.py --sim --skip-build -t zt_threads
+# SIM_TRACE_FILE (default /tmp/sim_trace.txt): cycle, if_pc, id_pc, valid bits,
+# irq/stall/flush, MEM address/write, WB pc and register write, mepc/mcause/mstatus
+```
 
 ## Comparing RTL Revisions
 

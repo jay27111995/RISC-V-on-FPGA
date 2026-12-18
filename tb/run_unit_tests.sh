@@ -47,6 +47,7 @@ declare -A BENCH=(
     [tb_atomic]="riscv_soc|$CORE"
     [tb_atomic_comprehensive]="riscv_soc|$CORE"
     [tb_rv32im_comprehensive]="riscv_soc|$CORE"
+    [tb_store_load_hostwr]="riscv_soc|$CORE"
     [tb_axi_core]="axi_core_hw|$FULL"
     [tb_host_sim]="axi_core_hw|$FULL"
 )
@@ -55,7 +56,8 @@ declare -A ARGS=(
     [tb_csr_test]="../../sw/build/csr_test.elf"
 )
 ORDER="tb_dmem tb_plic_stub tb_bus64to32 tb_bus_sniffer tb_cpu_logger tb_riscv_soc tb_pipeline
-       tb_csr_test tb_atomic tb_atomic_comprehensive tb_rv32im_comprehensive tb_axi_core tb_host_sim"
+       tb_csr_test tb_atomic tb_atomic_comprehensive tb_rv32im_comprehensive tb_store_load_hostwr
+       tb_axi_core tb_host_sim"
 
 VERBOSE=0
 if [ "${1:-}" = "-v" ]; then VERBOSE=1; shift; fi
@@ -78,16 +80,16 @@ for tb in $ORDER; do
     if ! verilator --cc --exe --build --trace --public-flat-rw -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
         --top-module "$top" -I$RTL $srcs "$PWD/$tb.cpp" \
         -CFLAGS "-std=c++17 -O1 -I$PWD/../host/include" --Mdir "$obj" -o "$tb" > "$obj.build.log" 2>&1; then
-        echo -e "${RED}✗ $tb (build failed, see tb/$obj.build.log)${NC}"
+        echo -e "${RED}FAIL $tb (build failed, see tb/$obj.build.log)${NC}"
         fail=$((fail + 1))
         failed+=("$tb")
         continue
     fi
     if (cd "$obj" && timeout 300 "./$tb" ${ARGS[$tb]:-}) > "$obj.run.log" 2>&1; then
-        echo -e "${GREEN}✓${NC} $tb"
+        echo -e "${GREEN}PASS${NC} $tb"
         pass=$((pass + 1))
     else
-        echo -e "${RED}✗ $tb${NC} (see tb/$obj.run.log)"
+        echo -e "${RED}FAIL $tb${NC} (see tb/$obj.run.log)"
         tail -8 "$obj.run.log" | sed 's/^/    | /'
         fail=$((fail + 1))
         failed+=("$tb")

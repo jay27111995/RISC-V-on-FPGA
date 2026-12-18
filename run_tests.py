@@ -14,6 +14,8 @@ Usage:
     ./run_tests.py --sim --sw          # co-sim, only the SW tests
     ./run_tests.py --skip-build        # skip building
     ./run_tests.py --sim --jobs 8      # run co-sim tests in parallel
+    ./run_tests.py --sim --zephyr -j 6 # only the Zephyr test apps
+    ./run_tests.py --sim --no-zephyr   # skip them (fast bare-metal loop)
 
 SW tests print ===END=== when finished; the script reads UART output until it
 sees that marker.
@@ -52,6 +54,14 @@ GENERAL = [
 ]
 PLATFORM = ["zephyr_compat_test", "plic_test"]
 SW_TESTS = MMODE + CSR + ATOMIC + GENERAL + PLATFORM
+
+# Zephyr test apps (riscv-fpga-zephyr/tests, built with its build_tests.sh).
+# ELF: $RISCV_ZEPHYR_BUILD/<name>/zephyr/zephyr.elf, default ../riscv-fpga-zephyr/build.
+# Skipped when not built. They simulate tens of ms of real time, so co-sim
+# takes minutes per test.
+ZEPHYR_TESTS = ["zt_threads", "zt_sync", "zt_ipc", "zt_pipe_poll", "zt_timers", "zt_fatal"]
+ZEPHYR_BUILD = Path(os.environ.get("RISCV_ZEPHYR_BUILD", str(ROOT.parent / "riscv-fpga-zephyr" / "build")))
+ZEPHYR_SIM_TIMEOUT = int(os.environ.get("RISCV_ZEPHYR_SIM_TIMEOUT", "1200"))
 
 # Interactive SW tests: keyboard input to type (uart_console forwards printable
 # characters only, so a space ends a number) and text that must appear.
@@ -158,23 +168,28 @@ def read_uart(be, timeout, keys="", expect=None):
 
 def run_sw_test(name, verbose, sim, tag):
     """Run one SW test. Returns (result, lines)  result: True/False/None"""
-    elf = ROOT / f"sw/build/{name}.elf"
+    zephyr = name in ZEPHYR_TESTS
+    elf = ZEPHYR_BUILD / name / "zephyr" / "zephyr.elf" if zephyr else ROOT / f"sw/build/{name}.elf"
     if not elf.exists():
-        return None, [f"{Y}⊘{N} {name} (not built)"]
+        return None, [f"{Y}SKIP{N} {name} (not built)"]
 
     be = Backend(sim, tag)
     try:
         be.start()
         res = be.run([str(ROOT / "host/bin/elf_loader"), str(elf), be.addr, be.group, "--no-run"], 60 if sim else 30)
         if res.returncode != 0:
-            msg = [f"{R}✗{N} {name} (load failed)"]
+            msg = [f"{R}FAIL{N} {name} (load failed)"]
             if verbose:
                 msg.append(f"    {res.stderr.strip()}")
             return False, msg
         spec = SW_SPEC.get(name, {})
-        output, saw_end = read_uart(be, SIM_TIMEOUT if sim else 3, spec.get("input", ""), spec.get("expect"))
+        if sim:
+            budget = ZEPHYR_SIM_TIMEOUT if zephyr else SIM_TIMEOUT
+        else:
+            budget = 10 if zephyr else 3
+        output, saw_end = read_uart(be, budget, spec.get("input", ""), spec.get("expect"))
     except Exception as e:  # noqa: BLE001
-        return False, [f"{R}✗{N} {name} ({e})"]
+        return False, [f"{R}FAIL{N} {name} ({e})"]
     finally:
         be.stop()
 
@@ -188,10 +203,10 @@ def run_sw_test(name, verbose, sim, tag):
     missing = spec.get("expect") and spec["expect"] not in output
     if failed or missing or (sim and not saw_end):
         why = "" if failed else (f" (missing '{spec['expect']}')" if missing else " (no ===END=== marker)")
-        lines = [f"{R}✗{N} {name}{why}"]
+        lines = [f"{R}FAIL{N} {name}{why}"]
         res_ok = False
     elif output.strip():
-        lines = [f"{G}✓{N} {name}"]
+        lines = [f"{G}PASS{N} {name}"]
         res_ok = True
     else:
         return None, [f"{Y}?{N} {name} (no output)"]
@@ -205,17 +220,17 @@ def run_host_test(name, verbose, sim, tag):
     """Run one self-checking host program (exit code 0 = pass)."""
     exe = ROOT / f"host/bin/{name}"
     if not exe.exists():
-        return None, [f"{Y}⊘{N} {name} (not built)"]
+        return None, [f"{Y}SKIP{N} {name} (not built)"]
     be = Backend(sim, tag)
     try:
         be.start()
         res = be.run([str(exe), be.addr, be.group], SIM_TIMEOUT if sim else 60)
     except Exception as e:  # noqa: BLE001
-        return False, [f"{R}✗{N} {name} ({e})"]
+        return False, [f"{R}FAIL{N} {name} ({e})"]
     finally:
         be.stop()
     ok = res.returncode == 0 and "FAIL" not in res.stdout.replace("0 FAIL", "")
-    lines = [f"{G}✓{N} {name}" if ok else f"{R}✗{N} {name} (exit {res.returncode})"]
+    lines = [f"{G}PASS{N} {name}" if ok else f"{R}FAIL{N} {name} (exit {res.returncode})"]
     if verbose or not ok:
         for line in (res.stdout + res.stderr).strip().split('\n')[-8:]:
             lines.append(f"    | {line}")
@@ -226,9 +241,9 @@ def build_all(sim):
     print(f"{Y}[1/3] Building host tools...{N}")
     r = subprocess.run(["bash", "build.sh"], cwd=ROOT / "host", stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
     if r.returncode != 0:
-        print(f"{R}✗ Host build failed{N}\n{r.stderr.decode()}")
+        print(f"{R}FAIL: host build failed{N}\n{r.stderr.decode()}")
         return False
-    print(f"{G}✓ Host tools built{N}")
+    print(f"{G}OK: host tools built{N}")
 
     print(f"{Y}[2/3] Building SW...{N}")
     subprocess.run(["bash", "build_all.sh"], cwd=ROOT / "sw", timeout=300, stdout=subprocess.DEVNULL)
@@ -237,9 +252,9 @@ def build_all(sim):
         print(f"{Y}      Building sim_server...{N}")
         r = subprocess.run(["bash", "build_sim_server.sh"], cwd=ROOT / "tb", stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=900)
         if r.returncode != 0:
-            print(f"{R}✗ sim_server build failed{N}\n{r.stdout}{r.stderr}")
+            print(f"{R}FAIL: sim_server build failed{N}\n{r.stdout}{r.stderr}")
             return False
-        print(f"{G}✓ sim_server built{N}")
+        print(f"{G}OK: sim_server built{N}")
     return True
 
 
@@ -250,6 +265,8 @@ def main():
     ap.add_argument("--sim", action="store_true", help="Run against tb/sim_server instead of hardware")
     ap.add_argument("--sw", action="store_true", help="Only SW tests")
     ap.add_argument("--host", action="store_true", help="Only host programs (riscv_host, ...)")
+    ap.add_argument("--zephyr", action="store_true", help="Only the Zephyr test apps")
+    ap.add_argument("--no-zephyr", action="store_true", help="Skip the Zephyr test apps")
     ap.add_argument("-j", "--jobs", type=int, default=1, help="Parallel tests (co-sim only)")
     ap.add_argument("--skip-build", action="store_true")
     args = ap.parse_args()
@@ -267,8 +284,13 @@ def main():
     if args.test:
         for t in args.test:
             jobs.append(("host" if t in HOST_TESTS else "sw", t))
+    elif args.zephyr:
+        jobs += [("sw", t) for t in ZEPHYR_TESTS]
     else:
         if not args.host:
+            # Longest-running first so they overlap the short ones under -j
+            if not args.no_zephyr:
+                jobs += [("sw", t) for t in ZEPHYR_TESTS]
             jobs += [("sw", t) for t in SW_TESTS]
         if args.sim and not args.sw:
             jobs += [("host", t) for t in HOST_TESTS]

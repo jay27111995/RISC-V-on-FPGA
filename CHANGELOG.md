@@ -1,13 +1,25 @@
 # Changelog
 
-## Unreleased (0x07)
+## Unreleased (0x08)
 
 ### Zephyr
+- Six self-checking Zephyr test apps (threads, sync, IPC, pipes/poll, timers,
+  fatal errors) in `riscv-fpga-zephyr/tests`, run by `run_tests.py`
+  (`--zephyr`). All pass in co-sim.
 - Zephyr 3.6 boots and runs on the board and in co-sim (`docs/zephyr.md`).
   Port in `riscv-fpga-zephyr`: own SoC (rv32im + C atomics, no AMOs), XIP=n
   layout, `neorv32-machine-timer`, UART tail offsets 0x48/0x148, 500 MHz.
 
 ### RTL fixes
+- **Load returned the previous store's data.** `mem_load_wait` started
+  counting while a load was still in EX2 behind a held pipeline (a CPU store
+  waiting for a host DMEM write, from the 0x06 store-collision fix). The
+  load then reached MEM with too little wait and captured the store's word.
+  Rare (needs a host DMEM write in that exact cycle) but fatal: it corrupted
+  a Zephyr thread's switch handle and crashed the first preemptive context
+  switch. The counter now starts only when the load actually advances
+  (`ex2_load_advances`). Test: `tb/tb_store_load_hostwr` (hundreds of wrong
+  loads without the fix, 0 with). **Bitstream 0x07 has this bug.**
 - **Interrupt return after a taken branch.** Interrupts are taken with
   EX1/EX2/MEM drained, which is usually right after a branch flush; ID then
   holds a bubble and `mepc` got the flushed wrong-path PC, so MRET resumed
@@ -15,6 +27,8 @@
   Test: `irq_branch_test` (fails on 0x06, passes now).
 
 ### Host / tests
+- `tb/sim_server` trace mode (`TRACE=1`): in-simulation ring buffer of
+  pipeline state, dumped on an unexpected jump to the boot stub.
 - `load_elf_file`: builds IMEM/DMEM images in host memory and writes them
   aligned (sections on 4-mod-8 addresses used to be shifted by 4 bytes);
   bounds checks; UART/timer overlap warning; boot stub at IMEM 0 when the

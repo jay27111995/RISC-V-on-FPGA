@@ -355,13 +355,22 @@ module riscv_soc (
 
     // Track when we need to wait for load data
     // Set to 3 when a load enters MEM, count down to 0
+    //
+    // "Enters MEM" must use the same condition as the EX2->MEM pipeline
+    // register: if the pipeline is held while the load sits in EX2 (e.g. a
+    // store in MEM waiting for a host DMEM write, store_host_conflict), the
+    // count must not start yet - otherwise it runs down during the hold and
+    // the load reaches MEM with too little wait, capturing stale DMEM output
+    // (the previous store's word).
+    wire ex2_load_advances = ex2_mem_read && ex2_valid && !mem_hold && !mul_stall && !div_stall;
+
     always_ff @(posedge clk) begin
         if (cpu_rst || flush) begin
             mem_load_wait <= 2'd0;
         end else if (cpu_running) begin
             if (mem_load_wait == 2'd0) begin
-                // Not waiting - check if new load is entering MEM
-                if (ex2_mem_read && ex2_valid) mem_load_wait <= 2'd3;  // Stall for 3 cycles
+                // Not waiting - check if a new load is entering MEM this cycle
+                if (ex2_load_advances) mem_load_wait <= 2'd3;  // Stall for 3 cycles
             end else begin
                 // Currently waiting - count down
                 mem_load_wait <= mem_load_wait - 2'd1;

@@ -15,10 +15,10 @@ FAIL=0
 for src in examples/*.c; do
     name=$(basename "$src" .c)
     if ./build.sh "$src" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓${NC} $name"
+        echo -e "${GREEN}OK${NC} $name"
         ((PASS++))
     else
-        echo -e "${RED}✗${NC} $name"
+        echo -e "${RED}FAIL${NC} $name"
         ((FAIL++))
     fi
 done

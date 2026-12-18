@@ -19,6 +19,9 @@
 //   -1   exit when the first client disconnects (one-shot, used by test runners)
 //=============================================================================
 #include "Vaxi_core_hw.h"
+#ifdef SIM_TRACE
+#include "Vaxi_core_hw___024root.h"
+#endif
 #include "sim_protocol.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
@@ -38,6 +41,80 @@ static uint64_t cycle = 0;
 static bool verbose = false;
 static const int AXI_TIMEOUT = 2000; // cycles
 
+#ifdef SIM_TRACE
+//-----------------------------------------------------------------------------
+// Pipeline trace (build with: TRACE=1 ./build_sim_server.sh)
+//
+// Keeps the last TRACE_DEPTH cycles of key CPU signals in a ring buffer and
+// dumps them when the trap condition fires, without any host interaction (so
+// timing-sensitive bugs are not perturbed). Trap: after the PC has been at
+// >= 0x10000000, it drops below 0x1000 (e.g. an unintended jump to the boot
+// stub). The CPU is then held stopped by freezing the trace and exiting.
+//-----------------------------------------------------------------------------
+#define TRACE_DEPTH 4096
+struct TraceEnt {
+    uint64_t cyc;
+    uint32_t if_pc, id_pc, mepc, mcause, mem_addr, wb_pc4, wb_rd_data, mstatus;
+    uint8_t id_v, ex1_v, ex2_v, mem_v, wb_v, irq_taken, stall, flush, mem_we, wb_rd;
+};
+static TraceEnt trace_buf[TRACE_DEPTH];
+static uint64_t trace_n = 0;
+static bool trace_seen_high = false;
+static bool trace_fired = false;
+
+static void trace_sample() {
+    auto *r = dut->rootp;
+#define S(x) r->axi_core_hw__DOT__u_soc__DOT__##x
+    TraceEnt &e = trace_buf[trace_n++ % TRACE_DEPTH];
+    e.cyc = cycle;
+    e.if_pc = S(if_pc);
+    e.id_pc = S(id_pc);
+    e.mepc = S(csr_mepc);
+    e.mcause = S(csr_mcause);
+    e.mstatus = S(csr_mstatus);
+    e.mem_addr = S(mem_alu_result);
+    e.wb_pc4 = S(wb_pc_plus4);
+    e.wb_rd = S(wb_rd);
+    e.wb_rd_data = S(wb_rd_data);
+    e.id_v = S(id_valid);
+    e.ex1_v = S(ex1_valid);
+    e.ex2_v = S(ex2_valid);
+    e.mem_v = S(mem_valid);
+    e.wb_v = S(wb_valid);
+    e.irq_taken = S(interrupt_taken);
+    e.stall = S(stall);
+    e.flush = S(flush);
+    e.mem_we = S(cpu_dmem_we);
+    bool running = S(cpu_running);
+#undef S
+    if (!running || trace_fired)
+        return;
+    if (e.if_pc >= 0x10000000u)
+        trace_seen_high = true;
+    else if (trace_seen_high && e.if_pc < 0x1000u) {
+        trace_fired = true;
+        FILE *f =
+            fopen(getenv("SIM_TRACE_FILE") ? getenv("SIM_TRACE_FILE") : "/tmp/sim_trace.txt", "w");
+        fprintf(f, "# trap at cycle %lu: if_pc=0x%08x\n", (unsigned long)cycle, e.if_pc);
+        fprintf(f, "#      cycle    if_pc    id_pc v1234W irq stl fl  mem_addr we  wb_pc-4  "
+                   "rd=data          mepc   mcause  mstatus\n");
+        uint64_t start = trace_n > TRACE_DEPTH ? trace_n - TRACE_DEPTH : 0;
+        for (uint64_t i = start; i < trace_n; i++) {
+            TraceEnt &t = trace_buf[i % TRACE_DEPTH];
+            fprintf(f,
+                    "%12lu %08x %08x %d%d%d%d%d  %d   %d   %d  %08x  %d  %08x  x%-2u=%08x %08x "
+                    "%08x %08x\n",
+                    (unsigned long)t.cyc, t.if_pc, t.id_pc, t.id_v, t.ex1_v, t.ex2_v, t.mem_v,
+                    t.wb_v, t.irq_taken, t.stall, t.flush, t.mem_addr, t.mem_we, t.wb_pc4 - 4,
+                    t.wb_rd, t.wb_rd_data, t.mepc, t.mcause, t.mstatus);
+        }
+        fclose(f);
+        fprintf(stderr, "sim_server: TRACE TRAP at cycle %lu (if_pc=0x%08x), trace written\n",
+                (unsigned long)cycle, e.if_pc);
+    }
+}
+#endif
+
 static void tick() {
     dut->clk = 0;
     dut->eval();
@@ -48,6 +125,9 @@ static void tick() {
     if (tfp)
         tfp->dump(cycle * 2 + 1);
     cycle++;
+#ifdef SIM_TRACE
+    trace_sample();
+#endif
 }
 
 static void init_dut() {

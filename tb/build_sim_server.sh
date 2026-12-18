@@ -25,7 +25,10 @@ rm -rf "$OBJ"
 [ -f "$RTL/plic_stub.sv" ] && PLIC="$RTL/plic_stub.sv" || PLIC=""
 
 echo "Building sim_server..."
-verilator --cc --exe --build --trace -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
+# TRACE=1: in-simulation pipeline trace (see SIM_TRACE in sim_server.cpp)
+EXTRA=""
+[ "${TRACE:-0}" = 1 ] && EXTRA="--public-flat-rw -CFLAGS -DSIM_TRACE"
+verilator --cc --exe --build --trace $EXTRA -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
     --top-module axi_core_hw -I$RTL \
     $RTL/alu.sv $RTL/regfile.sv $RTL/decoder.sv $RTL/multiplier.sv $RTL/divider.sv \
     $RTL/dmem.sv $PLIC $RTL/cpu_logger.sv $RTL/bus_sniffer.sv \
